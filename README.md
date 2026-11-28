@@ -12,3 +12,4 @@ Tool usage:
 - [skm](docs/skm.md)
 - [dbt](docs/dbt.md)
 - [2fa](docs/2fa.md)
+- [ej](docs/ej.md)

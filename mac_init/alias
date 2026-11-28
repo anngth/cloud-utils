@@ -7,3 +7,9 @@ cdc() {
   builtin cd "$HOME/Library/Mobile Documents/com~apple~CloudDocs/${1:-}" && ls -a
 }
 
+
+# ej moves this shell off /Volumes first (a shell cwd on the drive blocks eject), then runs mac_scripts/ej.
+ej() {
+  [[ "$PWD" == /Volumes/* ]] && builtin cd "$HOME"
+  command ej "$@"
+}

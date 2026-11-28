@@ -3,8 +3,8 @@
 ## Clone
 
 ```bash
-mkdir -p ~/Documents
-git clone https://github.com/anngth/cloud-utils.git ~/Documents/cloud-utils
+mkdir -p ~/Documents/mac-projects
+git clone https://github.com/anngth/cloud-utils.git ~/Documents/mac-projects/cloud-utils
 ```
 
 ## Command line tools (first-time Mac)
@@ -20,7 +20,7 @@ xcode-select --install
 Add to `~/.zshrc`:
 
 ```zsh
-source "$HOME/Documents/cloud-utils/mac_init/load.zsh"
+source "$HOME/Documents/mac-projects/cloud-utils/mac_init/load.zsh"
 ```
 
 ## CLI dependencies
@@ -68,7 +68,7 @@ necessary only for its external `npx skills` operations.
 Run the complete local verification gate from any working directory:
 
 ```bash
-~/Documents/cloud-utils/scripts/verify
+~/Documents/mac-projects/cloud-utils/scripts/verify
 ```
 
 It synchronizes the locked Python environment, runs every test suite with
@@ -95,6 +95,7 @@ dbt --help
 | `skm` | [skm.md](skm.md) |
 | `dbt` | [dbt.md](dbt.md) |
 | `2fa` | [2fa.md](2fa.md) |
+| `ej` | [ej.md](ej.md) |
 
 ## Local config
 
