@@ -40,6 +40,7 @@ def _verification_repo(
         "git_tools": 1,
         "skills_manager": 1,
         "db_tools": 1,
+        "eject_tools": 1,
         "brew-desired-update": 1,
     }
     for package, production_lines in counts.items():
@@ -109,7 +110,7 @@ def _real_coverage_repo(
 ) -> tuple[Path, Path]:
     root, log = _verification_repo(tmp_path)
     functions = root / "mac_scripts" / "functions"
-    for package in ("shared", "twofa", "git_tools", "skills_manager", "db_tools"):
+    for package in ("shared", "twofa", "git_tools", "skills_manager", "db_tools", "eject_tools"):
         (functions / package / "__init__.py").write_text("", encoding="utf-8")
 
     covered_assignments = total_statements - 2
@@ -126,6 +127,7 @@ def _real_coverage_repo(
     tests_dir.mkdir()
     (tests_dir / "test_coverage.py").write_text(
         "import db_tools\n"
+        "import eject_tools\n"
         "import git_tools\n"
         "import shared\n"
         "import skills_manager.module\n"
@@ -160,7 +162,7 @@ def test_verify_runs_every_gate_from_outside_the_repository(tmp_path: Path) -> N
     assert commands[1] == "git diff --exit-code -- uv.lock"
     assert commands[2].startswith(
         "python -m pytest --cov=shared --cov=twofa --cov=git_tools "
-        "--cov=skills_manager --cov=db_tools "
+        "--cov=skills_manager --cov=db_tools --cov=eject_tools "
         "--cov=mac_scripts/functions/brew-desired-update coverage="
     )
     assert commands[3].startswith(
@@ -438,6 +440,7 @@ def test_verify_forwards_signal_from_every_blocking_stage(
                 "git_tools": 1750,
                 "skills_manager": 1750,
                 "db_tools": 1750,
+                "eject_tools": 200,
                 "brew-desired-update": 1750,
             },
             0,
@@ -449,6 +452,7 @@ def test_verify_forwards_signal_from_every_blocking_stage(
                 "git_tools": 1750,
                 "skills_manager": 1750,
                 "db_tools": 1750,
+                "eject_tools": 200,
                 "brew-desired-update": 1750,
             },
             1,
@@ -466,7 +470,7 @@ def test_verify_enforces_combined_source_ceiling(
 
     assert result.returncode == returncode
     expected_total = sum(line_counts.values())
-    message = f"Production Python source is {expected_total} lines; limit is 10500"
+    message = f"Production Python source is {expected_total} lines; limit is 10700"
     assert (message in result.stderr) is (returncode == 1)
     commands = log.read_text(encoding="utf-8").splitlines()
     assert any(command.startswith("python -m coverage report") for command in commands)
