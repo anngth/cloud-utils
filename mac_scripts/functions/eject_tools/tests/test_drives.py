@@ -3,7 +3,7 @@ import plistlib
 
 from shared.process import CommandResult
 
-from eject_tools.drives import Use, by_app, external_volumes, is_external, open_files, owning_app
+from eject_tools.drives import Use, by_app, disk_volumes, external_volumes, is_external, open_files, owning_app
 
 MOUNT = Path("/Volumes/X")
 
@@ -64,9 +64,34 @@ def test_open_files_parses_lsof_and_filters() -> None:
     ])
     run = FakeRun({("lsof",): lsof})
     # mds ignored, mdworker ignored, self pid ignored; vim kept with cwd flag and command-name fallback
-    assert open_files(MOUNT, self_pid=3, run=run) == [Use(2, "vim", True, "")]
+    assert open_files([MOUNT], self_pid=3, run=run) == [Use(2, "vim", True, "")]
 
 
 def test_by_app_groups() -> None:
     uses = [Use(1, "A", False, "x"), Use(2, "B", True, ""), Use(3, "A", False, "y")]
     assert {k: len(v) for k, v in by_app(uses).items()} == {"A": 2, "B": 1}
+
+
+def test_open_files_labels_paths_by_volume_when_disk_has_several() -> None:
+    lsof = "p2\ncvim\nf4\nn/Volumes/Y/doc.txt\n"
+    run = FakeRun({("lsof",): lsof})
+    assert open_files([MOUNT, Path("/Volumes/Y")], self_pid=0, run=run) == [Use(2, "vim", False, "Y/doc.txt")]
+    assert run.calls[0][-2:] == ("/Volumes/X", "/Volumes/Y")
+
+
+def test_disk_volumes_collects_every_volume_of_the_physical_disk() -> None:
+    listing = {"AllDisksAndPartitions": [
+        {"DeviceIdentifier": "disk4", "Partitions": [{"DeviceIdentifier": "disk4s1", "MountPoint": "/Volumes/EFI-X"}]},
+        {"DeviceIdentifier": "disk5", "APFSPhysicalStores": [{"DeviceIdentifier": "disk4s2"}],
+         "APFSVolumes": [{"MountPoint": "/Volumes/X"}, {"MountPoint": "/Volumes/Y"}, {}]},
+        {"DeviceIdentifier": "disk8", "Partitions": [{"MountPoint": "/Volumes/Other"}]},
+    ]}
+    run = FakeRun({
+        ("diskutil", "info"): plistlib.dumps({"ParentWholeDisk": "disk5"}).decode(),
+        ("diskutil", "list"): plistlib.dumps(listing).decode(),
+    })
+    assert disk_volumes(MOUNT, run) == [Path("/Volumes/EFI-X"), MOUNT, Path("/Volumes/Y")]
+
+
+def test_disk_volumes_falls_back_to_the_selected_mount() -> None:
+    assert disk_volumes(MOUNT, FakeRun({})) == [MOUNT]
