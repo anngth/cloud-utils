@@ -10,7 +10,7 @@ Run on the Ubuntu VPS from the repo root:
 
 ```bash
 ./setup.sh -apt-update -basic-tools -firewall -ssh-security -fail2ban
-./setup.sh -docker -fnm -python -uv
+./setup.sh -coolify -fnm -python -uv
 ./setup.sh -zsh -zimfw -bash-it -zoxide -eza -fastfetch
 ./setup.sh -proxy -proxy-port=8080
 ./setup.sh -xrdp -xrdp-port=33899 -verify-xrdp
@@ -18,9 +18,15 @@ Run on the Ubuntu VPS from the repo root:
 
 ## Flags
 
-`-apt-update`, `-basic-tools`, `-set-password`, `-firewall`, `-ssh-security`, `-fail2ban`, `-docker`, `-rclone`, `-proxy`, `-proxy-port=PORT`, `-fnm`, `-python`, `-uv`, `-zsh`, `-zimfw`, `-bash-it`, `-zoxide`, `-eza`, `-fastfetch`, `-qbittorrent`, `-xrdp`, `-xrdp-port=PORT`, `-firefox`, `-verify-xrdp`.
+`-apt-update`, `-basic-tools`, `-set-password`, `-firewall`, `-ssh-security`, `-fail2ban`, `-coolify`, `-rclone`, `-proxy`, `-proxy-port=PORT`, `-fnm`, `-python`, `-uv`, `-zsh`, `-zimfw`, `-bash-it`, `-zoxide`, `-eza`, `-fastfetch`, `-xrdp`, `-xrdp-port=PORT`, `-verify-xrdp`.
+
+## Coolify
+
+`-coolify` runs the official installer, which also installs Docker. Then open `http://<server-ip>:8000` and create the admin account immediately (the first visitor becomes admin). With `-firewall`, ports 80, 443 and 8000 are opened. Coolify runs its own Traefik on 80/443, so do not run the Traefik stack below on the same host.
 
 ## Docker stack
+
+Needs Docker (installed by `-coolify`, or install it manually). Use it on a host without Coolify.
 
 On the VPS (repo root):
 

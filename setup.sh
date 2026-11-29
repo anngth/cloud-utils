@@ -71,10 +71,9 @@ log_warning() {
 declare -A FLAGS=(
   ["fnm"]=false
   ["rclone"]=false
-  ["docker"]=false
+  ["coolify"]=false
   ["xrdp"]=false
   ["proxy"]=false
-  ["qbittorrent"]=false
   ["python"]=false
   ["zsh"]=false
   ["zimfw"]=false
@@ -82,7 +81,6 @@ declare -A FLAGS=(
   ["apt-update"]=false
   ["basic-tools"]=false
   ["uv"]=false
-  ["firefox"]=false
   ["eza"]=false
   ["zoxide"]=false
   ["fastfetch"]=false
@@ -123,10 +121,9 @@ done
 # Convert flags to variables for backwards compatibility
 INSTALL_FNM=${FLAGS["fnm"]}
 INSTALL_RCLONE=${FLAGS["rclone"]}
-INSTALL_DOCKER=${FLAGS["docker"]}
+INSTALL_COOLIFY=${FLAGS["coolify"]}
 INSTALL_XRDP=${FLAGS["xrdp"]}
 INSTALL_PROXY=${FLAGS["proxy"]}
-INSTALL_QBITTORRENT=${FLAGS["qbittorrent"]}
 INSTALL_PYTHON=${FLAGS["python"]}
 INSTALL_ZSH=${FLAGS["zsh"]}
 INSTALL_ZIMFW=${FLAGS["zimfw"]}
@@ -134,7 +131,6 @@ INSTALL_BASH_IT=${FLAGS["bash-it"]}
 UPDATE_APT=${FLAGS["apt-update"]}
 INSTALL_BASIC_TOOLS=${FLAGS["basic-tools"]}
 INSTALL_UV=${FLAGS["uv"]}
-INSTALL_FIREFOX=${FLAGS["firefox"]}
 INSTALL_EZA=${FLAGS["eza"]}
 INSTALL_ZOXIDE=${FLAGS["zoxide"]}
 INSTALL_FASTFETCH=${FLAGS["fastfetch"]}
@@ -224,12 +220,6 @@ update_apt() {
   sudo apt -y autoremove
   sudo apt -y autoclean
   log_success "System packages updated successfully."
-}
-
-install_firefox() {
-  log_info "Installing Firefox browser..."
-  sudo apt -y install firefox
-  log_success "Firefox installed successfully."
 }
 
 install_xrdp() {
@@ -595,14 +585,6 @@ install_uv() {
   log_success "uv installed successfully."
 }
 
-install_qbittorrent() {
-  log_info "Installing qBittorrent..."
-  sudo add-apt-repository ppa:qbittorrent-team/qbittorrent-stable -y
-  sudo apt -y update
-  sudo apt -y install qbittorrent
-  log_success "qBittorrent installed successfully."
-}
-
 install_rclone() {
   log_info "Installing Rclone..."
   curl https://rclone.org/install.sh | sudo bash
@@ -709,36 +691,19 @@ change_proxy_port() {
   log_success "Proxy port configured to $new_port."
 }
 
-install_docker() {
-  log_info "Installing Docker..."
-  curl -fsSL https://get.docker.com -o get-docker.sh
-  sudo sh get-docker.sh
-  rm get-docker.sh
-  sudo usermod -aG docker $USER
-  
-  # Restart the Docker service
-  sudo systemctl restart docker
-  
-  # Use sudo here: group membership does not apply to this shell until a new login.
-  # (newgrp + heredoc is unreliable; plain docker would hit permission denied on docker.sock.)
-  log_info "$(sudo docker --version)"
-  if sudo docker info &>/dev/null; then
-    log_info "Docker daemon is reachable (server $(sudo docker version -f '{{.Server.Version}}' 2>/dev/null))."
+install_coolify() {
+  if sudo docker ps --format '{{.Names}}' 2>/dev/null | grep -qx 'coolify'; then
+    log_success "Coolify is already running. Skipping..."
+    return 0
   fi
-  
-  log_info "Ensuring traefik_network exists..."
-  if sudo docker network ls --format '{{.Name}}' | grep -qx 'traefik_network'; then
-    log_success "Docker network 'traefik_network' already exists"
-  else
-    if sudo docker network create traefik_network 2>/dev/null; then
-      log_success "Docker network 'traefik_network' created"
-    else
-      log_info "⚠️  Could not create traefik_network (not critical). Create it later: sudo docker network create traefik_network"
-    fi
+  if ! command -v curl >/dev/null 2>&1; then
+    sudo apt update -y && sudo apt install -y curl || return 1
   fi
-  
-  log_success "Docker installed successfully."
-  log_info "Your user was added to the 'docker' group. Open a new SSH session (or run: newgrp docker) before using docker without sudo."
+  # The official installer also installs Docker, so no separate Docker step is needed.
+  log_info "Installing Coolify (installs Docker if missing)..."
+  curl -fsSL https://cdn.coollabs.io/coolify/install.sh | sudo bash || return 1
+  log_success "Coolify installed. Open http://<server-ip>:8000 and create the admin account right away."
+  log_info "Ports used: 8000 (dashboard), 80/443 (proxy), 6001/6002 (realtime/terminal)."
 }
 
 install_tailscale() {
@@ -826,6 +791,12 @@ configure_firewall() {
     fi
   elif _choice_yes xrdp; then
     _ufw_allow_port "33899" "XRDP" || return 1
+  fi
+
+  if [[ "${FLAGS[coolify]:-false}" == "true" ]] || _choice_yes coolify; then
+    _ufw_allow_port "80" "HTTP" || return 1
+    _ufw_allow_port "443" "HTTPS" || return 1
+    _ufw_allow_port "8000" "Coolify dashboard" || return 1
   fi
 
   sudo ufw --force enable
@@ -1046,10 +1017,10 @@ new_vps_setup() {
   else
     CHOICES["rclone"]="no"
   fi
-  if ask_install "Docker"; then
-    CHOICES["docker"]="yes"
+  if ask_install "Coolify (self-hosted PaaS, installs Docker)"; then
+    CHOICES["coolify"]="yes"
   else
-    CHOICES["docker"]="no"
+    CHOICES["coolify"]="no"
   fi
   if ask_install "Tailscale (mesh VPN)"; then
     CHOICES["tailscale"]="yes"
@@ -1103,20 +1074,10 @@ new_vps_setup() {
   # Additional tools
   echo ""
   echo "📱 Step 7/8: Additional Tools"
-  if ask_install "qBittorrent"; then
-    CHOICES["qbittorrent"]="yes"
-  else
-    CHOICES["qbittorrent"]="no"
-  fi
   if ask_install "XRDP (remote desktop on port 33899)"; then
     CHOICES["xrdp"]="yes"
   else
     CHOICES["xrdp"]="no"
-  fi
-  if ask_install "Firefox"; then
-    CHOICES["firefox"]="yes"
-  else
-    CHOICES["firefox"]="no"
   fi
   
   # ========== INSTALLATION PHASE ==========
@@ -1199,10 +1160,10 @@ new_vps_setup() {
     echo "☁️ Installing Rclone..."
     install_rclone
   fi
-  if [ "${CHOICES[docker]}" = "yes" ]; then
+  if [ "${CHOICES[coolify]}" = "yes" ]; then
     echo ""
-    echo "☁️ Installing Docker..."
-    install_docker
+    echo "☁️ Installing Coolify..."
+    install_coolify
   fi
   if [ "${CHOICES[tailscale]}" = "yes" ]; then
     echo ""
@@ -1251,26 +1212,16 @@ new_vps_setup() {
   fi
   
   # Additional tools
-  if [ "${CHOICES[qbittorrent]}" = "yes" ]; then
-    echo ""
-    echo "📱 Installing qBittorrent..."
-    install_qbittorrent
-  fi
   if [ "${CHOICES[xrdp]}" = "yes" ]; then
     echo ""
     echo "📱 Installing XRDP..."
     install_xrdp
     change_xrdp_port 33899
   fi
-  if [ "${CHOICES[firefox]}" = "yes" ]; then
-    echo ""
-    echo "📱 Installing Firefox..."
-    install_firefox
-  fi
   
   # Cleanup only after an upgrade or a package install
   local needs_cleanup=false
-  for choice_key in apt_update basic_tools firewall fail2ban fnm python uv rclone docker tailscale proxy zsh zimfw bash-it zoxide eza fastfetch qbittorrent xrdp firefox; do
+  for choice_key in apt_update basic_tools firewall fail2ban fnm python uv rclone coolify tailscale proxy zsh zimfw bash-it zoxide eza fastfetch xrdp; do
     if [ "${CHOICES[$choice_key]}" = "yes" ]; then
       needs_cleanup=true
       break
@@ -1311,7 +1262,7 @@ declare -A COMPONENT_REGISTRY=(
   ["python"]="install_python"
   ["uv"]="install_uv"
   ["rclone"]="install_rclone"
-  ["docker"]="install_docker"
+  ["coolify"]="install_coolify"
   ["tailscale"]="install_tailscale"
   ["proxy"]="install_proxy"
   ["zsh"]="install_zsh"
@@ -1320,9 +1271,7 @@ declare -A COMPONENT_REGISTRY=(
   ["zoxide"]="install_zoxide"
   ["eza"]="install_eza"
   ["fastfetch"]="install_fastfetch"
-  ["qbittorrent"]="install_qbittorrent"
   ["xrdp"]="install_xrdp"
-  ["firefox"]="install_firefox"
   ["verify-xrdp"]="verify_xrdp_setup"
 )
 
@@ -1337,7 +1286,7 @@ declare -A COMPONENT_DESCRIPTIONS=(
   ["python"]="Python"
   ["uv"]="UV Python package manager"
   ["rclone"]="Rclone cloud storage sync"
-  ["docker"]="Docker"
+  ["coolify"]="Coolify (self-hosted PaaS + Docker)"
   ["tailscale"]="Tailscale mesh VPN"
   ["proxy"]="Squid proxy server"
   ["zsh"]="Zsh shell"
@@ -1346,9 +1295,7 @@ declare -A COMPONENT_DESCRIPTIONS=(
   ["zoxide"]="Zoxide (smart cd)"
   ["eza"]="Eza (ls replacement)"
   ["fastfetch"]="Fastfetch system info"
-  ["qbittorrent"]="qBittorrent"
   ["xrdp"]="XRDP remote desktop"
-  ["firefox"]="Firefox browser"
   ["verify-xrdp"]="XRDP verification"
 )
 
@@ -1363,8 +1310,8 @@ run_installations() {
   
   # Run installations in order
   for component in apt-update basic-tools set-password firewall ssh-security fail2ban \
-                   fnm python uv rclone docker tailscale proxy zsh zimfw bash-it zoxide eza fastfetch \
-                   qbittorrent xrdp firefox verify-xrdp; do
+                   fnm python uv rclone coolify tailscale proxy zsh zimfw bash-it zoxide eza fastfetch \
+                   xrdp verify-xrdp; do
     
     if [ "${FLAGS[$component]:-false}" = "true" ]; then
       local func="${COMPONENT_REGISTRY[$component]}"
@@ -1420,14 +1367,14 @@ run_installations() {
     log_info "No installation performed."
     echo ""
     echo "Available flags:"
-    echo "  -fnm -python -uv -docker -rclone -proxy [-proxy-port=PORT]"
+    echo "  -fnm -python -uv -coolify -rclone -proxy [-proxy-port=PORT]"
     echo "  -zsh -zimfw -zoxide -eza -fastfetch"
-    echo "  -xrdp [-xrdp-port=PORT] -firefox -qbittorrent"
+    echo "  -xrdp [-xrdp-port=PORT]"
     echo "  -firewall -ssh-security -fail2ban"
     echo "  -tailscale"
     echo "  -basic-tools -apt-update -set-password -verify-xrdp"
     echo ""
-    echo "Example: ./setup.sh -docker -python -zsh -firewall"
+    echo "Example: ./setup.sh -coolify -python -zsh -firewall"
   fi
 }
 
