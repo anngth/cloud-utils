@@ -30,6 +30,8 @@ class EjectUi(FrameUi):
             self.item(f"{app} (pid {pids}) · {len(uses)} open", tone="warning")
             for use in uses[:3]:
                 self.detail(f"{'[cwd] ' if use.cwd else ''}{use.path or '(drive root)'}")
+        if any(u.cwd for uses in groups.values() for u in uses):
+            self.note("[cwd] = a shell or app is sitting inside the drive: run `cd ~` there, or close it")
 
     def retry_prompt(self) -> str:
         return self.prompt_text("Close them, then Enter to re-check (q = cancel): ")

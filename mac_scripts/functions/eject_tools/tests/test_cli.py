@@ -77,6 +77,25 @@ def test_busy_cancel_and_eof_and_list_only(tmp_path: Path) -> None:
     assert env.go(["-l", target]) == 0 and not env.execs
 
 
+def test_ctrl_c_closes_the_frame_and_exec_failure_is_reported(tmp_path: Path) -> None:
+    (tmp_path / "X").mkdir()
+    env = Env([BUSY])
+    env.input = lambda _prompt: (_ for _ in ()).throw(KeyboardInterrupt())
+    assert env.go([str(tmp_path / "X")]) == 130 and "Cancelled" in env.out.getvalue()
+    env = Env([])
+    def boom(path, args): raise OSError("no such file")
+    code = run_cli(
+        [str(tmp_path / "X")], ui=env.ui, run=env.run, exec_fn=boom, cwd_fn=lambda: Path("/home"), self_pid=0,
+    )
+    assert code == 1 and "Could not run diskutil" in env.err.getvalue()
+
+
+def test_cwd_hint_and_other_volumes_of_the_disk(tmp_path: Path) -> None:
+    (tmp_path / "X").mkdir()
+    env = Env(["p7\ncvim\nfcwd\nn/Volumes/X\n", ""], answers=[""])
+    assert env.go([str(tmp_path / "X")]) == 0 and "cd ~" in env.out.getvalue()
+
+
 def test_time_machine_warning(tmp_path: Path) -> None:
     (tmp_path / "X").mkdir()
     env = Env([])

@@ -6,7 +6,7 @@ from typing import NoReturn
 
 from shared.process import run_process
 
-from .drives import Runner, by_app, external_volumes, is_external, open_files
+from .drives import Runner, by_app, disk_volumes, external_volumes, is_external, open_files
 from .ui import EjectUi
 
 DISKUTIL = "/usr/sbin/diskutil"
@@ -53,20 +53,24 @@ def run_cli(
         ui.error(f"Unknown arguments: {' '.join(rest)}")
         ui.usage()
         return 1
+    begun = False
     try:
         mount = _resolve(rest[0] if rest else None, ui, run, input_fn)
         if mount is None: return 1
         ui.begin(mount.name)
-        if cwd_fn().is_relative_to(mount): chdir_fn("/")  # this process must not pin the drive
+        begun = True
+        volumes = disk_volumes(mount, run)  # the whole disk goes away, not just this volume
+        if any(cwd_fn().is_relative_to(v) for v in volumes): chdir_fn("/")  # this process must not pin the drive
         if "Running = 1" in run(["tmutil", "status"]).stdout:
             ui.item("Time Machine is running; wait if it backs up to this drive", tone="warning")
-        while uses := open_files(mount, self_pid=self_pid or os.getpid(), run=run):
+        while uses := open_files(volumes, self_pid=self_pid or os.getpid(), run=run):
             ui.busy(by_app(uses))
             if list_only: return 1
             if input_fn(ui.retry_prompt()).strip().lower().startswith("q"):
                 ui.end("Cancelled")
                 return 1
     except (EOFError, KeyboardInterrupt):
+        if begun: ui.end("Cancelled")
         return 130
     ui.clear()
     if list_only:
@@ -76,7 +80,10 @@ def run_cli(
     ui.end()
     run(["sync"], capture=False)
     # Replace this process (its interpreter/libs may live on the drive) with diskutil.
-    exec_fn(DISKUTIL, ["diskutil", "eject", str(mount)])
+    try: exec_fn(DISKUTIL, ["diskutil", "eject", str(mount)])
+    except OSError as exc:
+        ui.error(f"Could not run diskutil: {exc}")
+        return 1
     return 0
 
 def main() -> NoReturn:

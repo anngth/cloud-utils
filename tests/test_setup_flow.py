@@ -109,7 +109,7 @@ def test_password_only_skips_cleanup(tmp_path: Path) -> None:
 
 
 def test_other_flags_do_not_upgrade_by_default(tmp_path: Path) -> None:
-    result, lines = _run(tmp_path, "-docker")
+    result, lines = _run(tmp_path, "-coolify")
 
     assert result.returncode == 0, result.stderr
     assert "Running: apt-update" not in result.stdout
@@ -183,10 +183,10 @@ def test_firewall_allows_the_xrdp_port_the_installer_actually_sets(tmp_path: Pat
 
 
 def test_interactive_firewall_allows_proxy_and_xrdp_ports_it_configures(tmp_path: Path) -> None:
-    answers = ["n"] * 22
+    answers = ["n"] * 20
     answers[3] = "y"  # firewall
     answers[12] = "y"  # proxy, moved to 31288
-    answers[20] = "y"  # xrdp, moved to 33899
+    answers[19] = "y"  # xrdp, moved to 33899
     result, lines = _run(tmp_path, stdin="\n".join(answers) + "\n")
 
     assert result.returncode == 0, result.stderr
