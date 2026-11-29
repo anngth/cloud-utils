@@ -22,7 +22,7 @@ Run on the Ubuntu VPS from the repo root:
 
 ## Coolify
 
-`-coolify` runs the official installer, which also installs Docker. Then open `http://<server-ip>:8000` and create the admin account immediately (the first visitor becomes admin). With `-firewall`, ports 80, 443 and 8000 are opened. Coolify runs its own Traefik on 80/443, so do not run the Traefik stack below on the same host.
+`-coolify` runs the official installer, which also installs Docker. Then open `http://<server-ip>:8000` and create the admin account immediately (the first visitor becomes admin). `-ssh-security` keeps root key login (`prohibit-password`) when `-coolify` is also set, because Coolify manages the host over SSH as root. With `-firewall`, ports 80, 443 and 8000 are opened. Coolify runs its own Traefik on 80/443, so do not run the Traefik stack below on the same host.
 
 ## Docker stack
 

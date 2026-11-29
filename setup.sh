@@ -118,6 +118,17 @@ for arg in "$@"; do
   fi
 done
 
+# Flags removed from this script: warn instead of ignoring them silently
+for removed_flag in docker qbittorrent firefox; do
+  if [[ "${FLAGS[$removed_flag]:-false}" == "true" ]]; then
+    if [[ "$removed_flag" == "docker" ]]; then
+      log_warning "-docker was removed; use -coolify (its installer also installs Docker)."
+    else
+      log_warning "-$removed_flag was removed and will be ignored."
+    fi
+  fi
+done
+
 # Convert flags to variables for backwards compatibility
 INSTALL_FNM=${FLAGS["fnm"]}
 INSTALL_RCLONE=${FLAGS["rclone"]}
@@ -701,8 +712,24 @@ install_coolify() {
   fi
   # The official installer also installs Docker, so no separate Docker step is needed.
   log_info "Installing Coolify (installs Docker if missing)..."
-  curl -fsSL https://cdn.coollabs.io/coolify/install.sh | sudo bash || return 1
+  local installer
+  installer="$(mktemp)" || return 1
+  if ! curl -fsSL https://cdn.coollabs.io/coolify/install.sh -o "$installer"; then
+    rm -f "$installer"
+    log_error "Could not download the Coolify installer."
+    return 1
+  fi
+  sudo bash "$installer"
+  local rc=$?
+  rm -f "$installer"
+  [ $rc -eq 0 ] || return 1
+  # Let a non-root user run docker without sudo (needed for the docker compose stack).
+  if [ "$(id -u)" -ne 0 ] && getent group docker >/dev/null; then
+    sudo usermod -aG docker "$USER"
+    log_info "Added $USER to the 'docker' group. Open a new SSH session before using docker without sudo."
+  fi
   log_success "Coolify installed. Open http://<server-ip>:8000 and create the admin account right away."
+  log_warning "Docker-published ports bypass UFW, and port 8000 is open to the internet until you restrict it (Tailscale or an IP allow list)."
   log_info "Ports used: 8000 (dashboard), 80/443 (proxy), 6001/6002 (realtime/terminal)."
 }
 
@@ -811,8 +838,14 @@ configure_ssh_security() {
   sudo cp /etc/ssh/sshd_config /etc/ssh/sshd_config.backup.$(date +%Y%m%d_%H%M%S)
   
   # Configure SSH security settings
-  # Disable root login
-  sudo sed -i 's/^#\?PermitRootLogin.*/PermitRootLogin no/' /etc/ssh/sshd_config
+  # Disable root login. Coolify manages its own host over SSH as root, so keep
+  # key-only root login when Coolify is selected.
+  local root_login="no"
+  if [[ "${FLAGS[coolify]:-false}" == "true" ]] || _choice_yes coolify; then
+    root_login="prohibit-password"
+    log_warning "Coolify selected: PermitRootLogin set to prohibit-password (root key login stays allowed)."
+  fi
+  sudo sed -i "s/^#\?PermitRootLogin.*/PermitRootLogin $root_login/" /etc/ssh/sshd_config
   
   # Disable password authentication (KEY ONLY!)
   sudo sed -i 's/^#\?PasswordAuthentication.*/PasswordAuthentication no/' /etc/ssh/sshd_config
@@ -821,7 +854,7 @@ configure_ssh_security() {
   sudo sed -i 's/^#\?PubkeyAuthentication.*/PubkeyAuthentication yes/' /etc/ssh/sshd_config
   
   # Ensure changes are applied (add if not exists)
-  grep -q "^PermitRootLogin" /etc/ssh/sshd_config || echo "PermitRootLogin no" | sudo tee -a /etc/ssh/sshd_config
+  grep -q "^PermitRootLogin" /etc/ssh/sshd_config || echo "PermitRootLogin $root_login" | sudo tee -a /etc/ssh/sshd_config
   grep -q "^PasswordAuthentication" /etc/ssh/sshd_config || echo "PasswordAuthentication no" | sudo tee -a /etc/ssh/sshd_config
   grep -q "^PubkeyAuthentication" /etc/ssh/sshd_config || echo "PubkeyAuthentication yes" | sudo tee -a /etc/ssh/sshd_config
   
