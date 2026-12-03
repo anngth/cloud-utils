@@ -2,13 +2,19 @@
 #  RCLONE "STEALTH MODE" CONFIGURATION - Windows PowerShell Version
 # ==============================================================================
 
+$rclone = Get-Command -Name rclone -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $rclone) {
+    Write-Error "rclone executable not found on PATH." -ErrorAction Continue
+    exit 127
+}
+
 # Set proxy environment variables if configured
 if ($env:PROXY_URL) {
     $env:http_proxy = $env:PROXY_URL
     $env:https_proxy = $env:PROXY_URL
     $env:HTTP_PROXY = $env:PROXY_URL
     $env:HTTPS_PROXY = $env:PROXY_URL
-    Write-Host "[PROXY] Proxy enabled: $env:PROXY_URL"
+    Write-Host "[PROXY] Proxy enabled"
 } else {
     Write-Host "[PROXY] No proxy configured (running without proxy)"
 }
@@ -28,7 +34,7 @@ $OPTS = @(
     "--drive-acknowledge-abuse",       # Bypass "virus/abuse" warnings on files
     # "--retries", "10",                 # Retry more often if connection drops
     # "--timeout", "100m",               # Long timeout for large files
-    "-v",                              # Verbose logging (See what's happening during "Fast List")
+    "-v"                               # Verbose logging (See what's happening during "Fast List")
     # "--bind", "0.0.0.0",               # CRITICAL: Force IPv4 usage (Google blocks IPv6 from VPS often)
     # "--user-agent", $USER_AGENT,       # Add User Agent
     # "--drive-pacer-min-sleep", "200ms" # Slow down API calls intentionally
@@ -48,9 +54,6 @@ function Check-ProxyStatus {
     Write-Host "------------------------------------------"
     if ($env:PROXY_URL) {
         Write-Host "✓ Proxy is configured"
-        Write-Host "  PROXY_URL: $env:PROXY_URL"
-        Write-Host "  HTTP_PROXY: $(if ($env:HTTP_PROXY) { $env:HTTP_PROXY } else { 'not set' })"
-        Write-Host "  HTTPS_PROXY: $(if ($env:HTTPS_PROXY) { $env:HTTPS_PROXY } else { 'not set' })"
         
         # Test if proxy is reachable
         Write-Host ""
@@ -90,17 +93,23 @@ function Copy-Rclone {
     }
     
     # Set proxy if configured
-    $cmd = @("rclone", "copy", $sourceFull, $destFull)
     if ($env:PROXY_URL) {
         $env:http_proxy = $env:PROXY_URL
         $env:https_proxy = $env:PROXY_URL
         $env:HTTP_PROXY = $env:PROXY_URL
         $env:HTTPS_PROXY = $env:PROXY_URL
     }
-    $cmd += $OPTS
-    
+
     Write-Host "Copying: $sourceFull -> $destFull"
-    & $cmd[0] @($cmd[1..($cmd.Length-1)])
+    $PSNativeCommandUseErrorActionPreference = $false
+    & $rclone.Path copy $sourceFull $destFull @OPTS
+    $copied = $?
+    if ($LASTEXITCODE) {
+        exit $LASTEXITCODE
+    }
+    if (-not $copied) {
+        exit 1
+    }
 }
 
 # ==============================================================================

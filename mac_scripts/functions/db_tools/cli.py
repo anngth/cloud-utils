@@ -20,7 +20,7 @@ from .config import ConfigError, load_secrets, resolve_secrets_file
 from .listing import render_listing
 from .models import Secrets
 from .mongo import clear_mongo_backups, perform_mongo_sync
-from .postgres import clear_postgres_backups, perform_postgres_sync, plan_postgres_sync
+from .postgres import PostgresSelfSyncError, clear_postgres_backups, perform_postgres_sync, plan_postgres_sync
 from .runtime import Interrupted, Runtime, default_runtime
 from .secrets import SecretsError
 from .tunnels import connect_tunnels, connection_hint, disconnect_tunnels
@@ -413,7 +413,10 @@ def sync_postgres_command(
         secrets.postgres_sources, source, kind="PostgreSQL source", flag="--from",
         label=lambda s: f"{s.name} → {s.database}", app=app,
     )
-    plan = plan_postgres_sync(src, to)
+    try:
+        plan = plan_postgres_sync(src, to)
+    except PostgresSelfSyncError as error:
+        raise _Fatal(f"❌ Error: {error}") from error
     _print_plan(
         app,
         "🐘 PostgreSQL Sync",

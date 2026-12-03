@@ -23,9 +23,9 @@ readonly DEFAULT_PROXY_PORT="3128"
 readonly DEFAULT_SSH_PORT="22"
 readonly DEFAULT_XRDP_PORT="3389"
 
-# Proxy credentials (load from environment variables with fallback defaults)
-readonly PROXY_USER="${PROXY_USER:-your_proxy_username_here}"
-readonly PROXY_PASS="${PROXY_PASS:-your_proxy_password_here}"
+# Squid credentials must be supplied when proxy setup is selected.
+readonly PROXY_USER="${PROXY_USER:-}"
+readonly PROXY_PASS="${PROXY_PASS:-}"
 
 # User password (load from environment variable)
 readonly USER_PASSWORD="${USER_PASSWORD:-}"
@@ -180,7 +180,7 @@ change_password() {
     fi
     
     log_info "Changing user password..."
-    echo "$USER:$USER_PASSWORD" | sudo chpasswd
+    printf '%s:%s\n' "$USER" "$USER_PASSWORD" | sudo chpasswd || return 1
     log_success "Password changed successfully"
 }
 
@@ -189,20 +189,30 @@ validate_port() {
     local port=$1
     local name=$2
     
-    if ! [[ "$port" =~ ^[0-9]+$ ]] || [ "$port" -lt 1 ] || [ "$port" -gt 65535 ]; then
+    if ! [[ "$port" =~ ^[0-9]{1,5}$ ]] || [ "$port" -lt 1 ] || [ "$port" -gt 65535 ]; then
         log_error "Invalid $name port: $port. Must be between 1-65535"
         return 1
     fi
     return 0
 }
 
-# Validate ports if provided
-if [ "${VALUES[proxy-port]}" != "3128" ]; then
-    validate_port "${VALUES[proxy-port]}" "proxy"
-fi
+validate_proxy_credentials() {
+  if [[ -z "$PROXY_USER" || -z "$PROXY_PASS" ]]; then
+    log_error "Set PROXY_USER and PROXY_PASS before configuring Squid."
+    return 1
+  fi
+  if [[ "$PROXY_USER$PROXY_PASS" == *[$'\r\n']* ]]; then
+    log_error "PROXY_USER and PROXY_PASS must each fit on one line."
+    return 1
+  fi
+}
 
-if [ "${VALUES[ssh-port]}" != "22" ]; then
-    validate_port "${VALUES[ssh-port]}" "SSH"
+# Reject bad input before changing the host.
+validate_port "${VALUES[proxy-port]}" "proxy" || exit 1
+validate_port "${VALUES[ssh-port]}" "SSH" || exit 1
+validate_port "${VALUES[xrdp-port]}" "XRDP" || exit 1
+if [[ "$INSTALL_PROXY" == true ]]; then
+  validate_proxy_credentials || exit 1
 fi
 
 # Detect SSH service name
@@ -224,12 +234,12 @@ readonly SSH_SERVICE=$(get_ssh_service)
 
 update_apt() {
   log_info "Updating and upgrading apt packages..."
-  sudo apt -y update
-  sudo apt -y upgrade
-  sudo apt -y full-upgrade
-  sudo apt --fix-broken install -y
-  sudo apt -y autoremove
-  sudo apt -y autoclean
+  sudo apt -y update || return 1
+  sudo apt -y upgrade || return 1
+  sudo apt -y full-upgrade || return 1
+  sudo apt --fix-broken install -y || return 1
+  sudo apt -y autoremove || return 1
+  sudo apt -y autoclean || return 1
   log_success "System packages updated successfully."
 }
 
@@ -243,16 +253,16 @@ install_xrdp() {
   fi
   
   # Install XRDP and XFCE4
-  sudo DEBIAN_FRONTEND=noninteractive apt -y install xfce4
-  sudo apt install -y xfce4-session
-  sudo apt -y install xrdp
+  sudo DEBIAN_FRONTEND=noninteractive apt -y install xfce4 || return 1
+  sudo apt install -y xfce4-session || return 1
+  sudo apt -y install xrdp || return 1
   
   # Enable and start XRDP service
-  sudo systemctl enable xrdp
-  sudo systemctl start xrdp
+  sudo systemctl enable xrdp || return 1
+  sudo systemctl start xrdp || return 1
   
   # Configure XFCE4 as default session
-  echo xfce4-session >~/.xsession
+  echo xfce4-session >~/.xsession || return 1
   
   # Verify installation
   if systemctl is-active --quiet xrdp; then
@@ -280,16 +290,12 @@ change_xrdp_port() {
   fi
   
   # Backup original config
-  sudo cp /etc/xrdp/xrdp.ini /etc/xrdp/xrdp.ini.backup
+  sudo cp /etc/xrdp/xrdp.ini /etc/xrdp/xrdp.ini.backup || return 1
   
   # Change port in configuration
-  sudo sed -i "s/^port=.*/port=$new_port/" /etc/xrdp/xrdp.ini
-  
-  # Restart XRDP service
-  sudo systemctl restart xrdp
-  
-  # Verify port change
-  if grep -q "^port=$new_port" /etc/xrdp/xrdp.ini; then
+  if sudo sed -i "s/^port=.*/port=$new_port/" /etc/xrdp/xrdp.ini &&
+    sudo grep -qx "port=$new_port" /etc/xrdp/xrdp.ini &&
+    sudo systemctl restart xrdp; then
     log_success "XRDP port changed to $new_port successfully."
   else
     log_error "Failed to change XRDP port. Restoring backup..."
@@ -360,37 +366,20 @@ verify_xrdp_setup() {
 }
 
 install_zsh() {
-  # Check if zsh is already installed
-  if command -v zsh >/dev/null 2>&1; then
-    version=$(zsh --version)
-    log_info "Zsh is already installed: $version"
-    
-    # Check if zsh is default shell
-    if [[ "$SHELL" == "$(which zsh)" ]]; then
-      log_info "Zsh is already your default shell."
-      return 0
-    else
-      log_info "Configuring zsh as default shell..."
-      chsh -s $(which zsh)
-      log_success "Zsh set as default shell. Please log out and log back in for changes to take effect."
-      return 0
-    fi
+  local zsh_bin
+  if ! zsh_bin=$(command -v zsh); then
+    log_info "Installing Zsh..."
+    sudo apt update -y || return 1
+    sudo apt install -y git zsh || return 1
+    zsh_bin=$(command -v zsh) || return 1
   fi
 
-  log_info "Installing Zsh..."
-  sudo apt update -y
-  sudo apt install -y git zsh
-
-  # Set zsh as default shell
-  if [[ "$SHELL" != "$(which zsh)" ]]; then
-      chsh -s $(which zsh)
-      log_success "Zsh set as default shell. You may need to logout and login again."
-      log_info "Restarting Zsh shell..."
-      exec zsh
+  if [[ "${SHELL:-}" != "$zsh_bin" ]]; then
+    chsh -s "$zsh_bin" || return 1
+    log_success "Zsh set as default shell. Log out and back in for the change to take effect."
+  else
+    log_info "Zsh is already your default shell."
   fi
-
-  $SHELL --version
-  log_success "Zsh installed successfully."
 }
 
 install_zimfw() {
@@ -399,11 +388,11 @@ install_zimfw() {
   # Check if zsh is installed
   if ! command -v zsh >/dev/null 2>&1; then
     log_info "Zsh is required for zimfw. Installing zsh first..."
-    install_zsh
+    install_zsh || return 1
   fi
   
   # Install zimfw
-  curl -fsSL https://raw.githubusercontent.com/zimfw/install/master/install.zsh | zsh
+  curl -fsSL https://raw.githubusercontent.com/zimfw/install/master/install.zsh | zsh || return 1
 
   # Ensure skip_global_compinit=1 is added to ~/.zshenv
   if ! grep -q "skip_global_compinit=1" ~/.zshenv 2>/dev/null; then
@@ -577,10 +566,10 @@ install_fastfetch() {
 
 install_basic_tools() {
   log_info "Installing basic tools..."
-  sudo apt -y update
+  sudo apt -y update || return 1
   
   # Install essential tools (required)
-  sudo apt -y install git tmux wget build-essential zip unzip net-tools curl htop
+  sudo apt -y install git tmux wget build-essential zip unzip net-tools curl htop || return 1
   
   # Install optional tools (may not be available in all repos)
   sudo apt -y install bat || log_warning "bat not available (may need manual installation)"
@@ -592,14 +581,14 @@ install_basic_tools() {
 
 install_uv() {
   log_info "Installing uv..."
-  curl -LsSf https://astral.sh/uv/install.sh | sh
+  curl -LsSf https://astral.sh/uv/install.sh | sh || return 1
   log_success "uv installed successfully."
 }
 
 install_rclone() {
   log_info "Installing Rclone..."
-  curl https://rclone.org/install.sh | sudo bash
-  rclone config file
+  curl -fsSL https://rclone.org/install.sh | sudo bash || return 1
+  rclone config file || return 1
   log_success "Rclone installed successfully."
 }
 
@@ -669,23 +658,32 @@ install_fnm() {
 
 install_proxy() {
   log_info "Installing Proxy..."
-  
-  # Check if Squid proxy is already installed
+
   if sudo netstat -lntp 2>/dev/null | grep -q squid; then
-    log_success "Proxy is already installed. Skipping..."
-    return 0
+    log_info "Squid is already running. Applying the supplied account."
+  else
+    sudo apt -y update || return 1
+    sudo apt install -y curl net-tools || return 1
+    local installer status
+    installer=$(mktemp) || return 1
+    curl -fsSL https://raw.githubusercontent.com/serverok/squid-proxy-installer/master/squid3-install.sh -o "$installer" &&
+      sudo bash "$installer" -y
+    status=$?
+    rm -f -- "$installer"
+    if (( status != 0 )); then
+      log_error "Could not download or run the Squid installer."
+      return 1
+    fi
   fi
 
-  sudo apt -y update
-  sudo apt -y upgrade
-  sudo wget https://raw.githubusercontent.com/serverok/squid-proxy-installer/master/squid3-install.sh
-  sudo bash squid3-install.sh -y
-  # squid-add-user
-  sudo /usr/bin/htpasswd -b -c /etc/squid/passwd "$PROXY_USER" "$PROXY_PASS"
-  sudo systemctl reload squid
-  rm -rf squid3-install.sh
-  sudo apt install net-tools -y
-  log_success "Proxy installed successfully."
+  local password_file=/etc/squid/passwd
+  local -a auth_args=(-i)
+  if ! sudo test -f "$password_file"; then
+    auth_args+=(-c)
+  fi
+  printf '%s\n' "$PROXY_PASS" | sudo /usr/bin/htpasswd "${auth_args[@]}" "$password_file" "$PROXY_USER" || return 1
+  sudo systemctl reload squid || return 1
+  log_success "Squid proxy account configured successfully."
 }
 
 change_proxy_port() {
@@ -696,8 +694,8 @@ change_proxy_port() {
   fi
   
   log_info "Configuring proxy port to $new_port..."
-  sudo sed -i "s/^http_port .*/http_port $new_port/" /etc/squid/squid.conf
-  sudo systemctl reload squid
+  sudo sed -i "s/^http_port .*/http_port $new_port/" /etc/squid/squid.conf || return 1
+  sudo systemctl reload squid || return 1
   sudo netstat -lntp 2>/dev/null || true
   log_success "Proxy port configured to $new_port."
 }
@@ -725,7 +723,7 @@ install_coolify() {
   [ $rc -eq 0 ] || return 1
   # Let a non-root user run docker without sudo (needed for the docker compose stack).
   if [ "$(id -u)" -ne 0 ] && getent group docker >/dev/null; then
-    sudo usermod -aG docker "$USER"
+    sudo usermod -aG docker "$USER" || return 1
     log_info "Added $USER to the 'docker' group. Open a new SSH session before using docker without sudo."
   fi
   log_success "Coolify installed. Open http://<server-ip>:8000 and create the admin account right away."
@@ -755,21 +753,21 @@ install_tailscale() {
 
 install_python() {
   log_info "Installing Python..."
-  sudo apt -y update
-  sudo apt -y install python3 python3-pip
+  sudo apt -y update || return 1
+  sudo apt -y install python3 python3-pip || return 1
 
   # config python
-  sudo update-alternatives --install /usr/bin/python python /usr/bin/python3 1
-  sudo update-alternatives --config python
-  python -V
+  sudo update-alternatives --install /usr/bin/python python /usr/bin/python3 1 || return 1
+  sudo update-alternatives --config python || return 1
+  python -V || return 1
   log_success "Python installed successfully."
 }
 
 cleanup() {
   log_info "Removing unused packages and cleaning apt cache..."
-  sudo apt autoremove -y
-  sudo apt autoclean
-  sudo apt clean
+  sudo apt autoremove -y || return 1
+  sudo apt autoclean || return 1
+  sudo apt clean || return 1
   log_success "Cleanup completed successfully."
 }
 
@@ -793,10 +791,10 @@ _ufw_allow_port() {
 configure_firewall() {
   log_info "Configuring firewall (UFW)..."
 
-  sudo apt install -y ufw
+  sudo apt install -y ufw || return 1
 
-  sudo ufw default deny incoming
-  sudo ufw default allow outgoing
+  sudo ufw default deny incoming || return 1
+  sudo ufw default allow outgoing || return 1
 
   # sshd is left on 22; -ssh-port only opens an extra hole and must not replace 22.
   _ufw_allow_port "$SSH_PORT" "SSH" || return 1
@@ -826,16 +824,22 @@ configure_firewall() {
     _ufw_allow_port "8000" "Coolify dashboard" || return 1
   fi
 
-  sudo ufw --force enable
+  sudo ufw --force enable || return 1
 
   log_success "Firewall configured (incoming denied; SSH and selected service ports allowed)."
 }
 
+_set_ssh_option() {
+  local config="$1" key="$2" value="$3"
+  if sudo grep -q "^#\?${key}[[:space:]]" "$config"; then
+    sudo sed -i "s/^#\?${key}[[:space:]].*/$key $value/" "$config"
+  else
+    printf '%s %s\n' "$key" "$value" | sudo tee -a "$config" >/dev/null
+  fi
+}
+
 configure_ssh_security() {
   log_info "Configuring SSH security..."
-
-  # Backup original SSH config
-  sudo cp /etc/ssh/sshd_config /etc/ssh/sshd_config.backup.$(date +%Y%m%d_%H%M%S)
   
   # Configure SSH security settings
   # Disable root login. Coolify manages its own host over SSH as root, so keep
@@ -845,24 +849,29 @@ configure_ssh_security() {
     root_login="prohibit-password"
     log_warning "Coolify selected: PermitRootLogin set to prohibit-password (root key login stays allowed)."
   fi
-  sudo sed -i "s/^#\?PermitRootLogin.*/PermitRootLogin $root_login/" /etc/ssh/sshd_config
-  
-  # Disable password authentication (KEY ONLY!)
-  sudo sed -i 's/^#\?PasswordAuthentication.*/PasswordAuthentication no/' /etc/ssh/sshd_config
-  
-  # Enable public key authentication
-  sudo sed -i 's/^#\?PubkeyAuthentication.*/PubkeyAuthentication yes/' /etc/ssh/sshd_config
-  
-  # Ensure changes are applied (add if not exists)
-  grep -q "^PermitRootLogin" /etc/ssh/sshd_config || echo "PermitRootLogin $root_login" | sudo tee -a /etc/ssh/sshd_config
-  grep -q "^PasswordAuthentication" /etc/ssh/sshd_config || echo "PasswordAuthentication no" | sudo tee -a /etc/ssh/sshd_config
-  grep -q "^PubkeyAuthentication" /etc/ssh/sshd_config || echo "PubkeyAuthentication yes" | sudo tee -a /etc/ssh/sshd_config
-  
-  # Restart SSH service
-  sudo systemctl restart $SSH_SERVICE
-  
-  log_success "SSH security configured successfully."
-  log_warning "Password authentication is now DISABLED - SSH keys required!"
+
+  local config=/etc/ssh/sshd_config backup restart_failed=false
+  backup=$(sudo mktemp "$config.backup.XXXXXXXX") || return 1
+  sudo cp -p "$config" "$backup" || return 1
+  if _set_ssh_option "$config" PermitRootLogin "$root_login" &&
+    _set_ssh_option "$config" PasswordAuthentication no &&
+    _set_ssh_option "$config" PubkeyAuthentication yes &&
+    sudo sshd -t; then
+    if sudo systemctl restart "$SSH_SERVICE"; then
+      log_success "SSH security configured successfully."
+      log_warning "Password authentication is now DISABLED - SSH keys required!"
+      return 0
+    fi
+    restart_failed=true
+  fi
+
+  log_error "Could not apply SSH security settings. Restoring the previous config."
+  if ! sudo cp -p "$backup" "$config"; then
+    log_error "Could not restore $config from $backup."
+  elif [[ "$restart_failed" == true ]] && ! sudo systemctl restart "$SSH_SERVICE"; then
+    log_error "Could not restart SSH with the restored configuration."
+  fi
+  return 1
 }
 
 install_fail2ban() {
@@ -1130,6 +1139,10 @@ new_vps_setup() {
     return 0
   fi
 
+  if _choice_yes proxy; then
+    validate_proxy_credentials || return 1
+  fi
+
   echo ""
   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
   echo "  STARTING INSTALLATION"
@@ -1138,118 +1151,116 @@ new_vps_setup() {
   
   # Password
   if [ "${CHOICES[password]}" = "yes" ]; then
-    change_password
+    change_password || return 1
   fi
   
   # System updates
   if [ "${CHOICES[apt_update]}" = "yes" ]; then
     echo ""
     echo "📦 Upgrading system packages..."
-    update_apt
+    update_apt || return 1
   fi
   if [ "${CHOICES[basic_tools]}" = "yes" ]; then
     echo ""
     echo "📦 Installing basic tools..."
-    install_basic_tools
+    install_basic_tools || return 1
   fi
   
   # Security
   if [ "${CHOICES[firewall]}" = "yes" ]; then
     echo ""
     echo "🔒 Configuring UFW Firewall..."
-    configure_firewall
+    configure_firewall || return 1
   fi
   if [ "${CHOICES[ssh_security]}" = "yes" ]; then
     echo ""
     echo "🔒 Configuring SSH Security..."
-    configure_ssh_security
+    configure_ssh_security || return 1
   fi
   if [ "${CHOICES[fail2ban]}" = "yes" ]; then
     echo ""
     echo "🔒 Installing Fail2ban..."
-    install_fail2ban
+    install_fail2ban || return 1
   fi
   
   # Development tools
   if [ "${CHOICES[fnm]}" = "yes" ]; then
     echo ""
     echo "🛠️ Installing FNM (Fast Node Manager)..."
-    install_fnm
+    install_fnm || return 1
   fi
   if [ "${CHOICES[python]}" = "yes" ]; then
     echo ""
     echo "🛠️ Installing Python..."
-    install_python
+    install_python || return 1
   fi
   if [ "${CHOICES[uv]}" = "yes" ]; then
     echo ""
     echo "🛠️ Installing UV..."
-    install_uv
+    install_uv || return 1
   fi
   
   # Cloud and containers
   if [ "${CHOICES[rclone]}" = "yes" ]; then
     echo ""
     echo "☁️ Installing Rclone..."
-    install_rclone
+    install_rclone || return 1
   fi
   if [ "${CHOICES[coolify]}" = "yes" ]; then
     echo ""
     echo "☁️ Installing Coolify..."
-    install_coolify
+    install_coolify || return 1
   fi
   if [ "${CHOICES[tailscale]}" = "yes" ]; then
     echo ""
     echo "☁️ Installing Tailscale..."
-    install_tailscale
+    install_tailscale || return 1
   fi
   
   # Proxy
   if [ "${CHOICES[proxy]}" = "yes" ]; then
     echo ""
     echo "🌐 Installing Squid Proxy..."
-    install_proxy
-    change_proxy_port "31288"
+    install_proxy && change_proxy_port "31288" || return 1
   fi
   
   # Shell improvements
   if [ "${CHOICES[zsh]}" = "yes" ]; then
     echo ""
     echo "🐚 Installing Zsh..."
-    install_zsh
+    install_zsh || return 1
   fi
   if [ "${CHOICES[zimfw]}" = "yes" ]; then
     echo ""
     echo "🐚 Installing Zim framework..."
-    install_zimfw
+    install_zimfw || return 1
   fi
   if [ "${CHOICES[bash-it]}" = "yes" ]; then
     echo ""
     echo "🐚 Installing Bash-it framework..."
-    install_bash_it
+    install_bash_it || return 1
   fi
   if [ "${CHOICES[zoxide]}" = "yes" ]; then
     echo ""
     echo "🐚 Installing Zoxide..."
-    install_zoxide
+    install_zoxide || return 1
   fi
   if [ "${CHOICES[eza]}" = "yes" ]; then
     echo ""
     echo "🐚 Installing Eza..."
-    install_eza
+    install_eza || return 1
   fi
   if [ "${CHOICES[fastfetch]}" = "yes" ]; then
     echo ""
     echo "🐚 Installing Fastfetch..."
-    install_fastfetch
+    install_fastfetch || return 1
   fi
   
   # Additional tools
   if [ "${CHOICES[xrdp]}" = "yes" ]; then
     echo ""
     echo "📱 Installing XRDP..."
-    install_xrdp
-    change_xrdp_port 33899
+    install_xrdp && change_xrdp_port 33899 || return 1
   fi
   
   # Cleanup only after an upgrade or a package install
@@ -1264,7 +1275,7 @@ new_vps_setup() {
   if [ "$needs_cleanup" = true ]; then
     echo ""
     echo "🧹 Step 8/8: Final Cleanup"
-    cleanup
+    cleanup || return 1
   fi
   
   echo ""
@@ -1276,8 +1287,9 @@ new_vps_setup() {
 
 # Check if no parameters passed - run interactive VPS setup by default
 if [ $# -eq 0 ]; then
-    new_vps_setup
-    exit 0
+    new_vps_setup && exit 0
+    log_error "Interactive VPS setup failed."
+    exit 1
 fi
 
 # =============================================================================
@@ -1339,6 +1351,7 @@ declare -A COMPONENT_DESCRIPTIONS=(
 run_installations() {
   local install_performed=false
   local needs_cleanup=false
+  local failed=false
   local -a installed_components=()
   
   # Run installations in order
@@ -1353,7 +1366,7 @@ run_installations() {
         log_info "Running: $component"
         
         # Execute the installer function
-        if $func; then
+        if "$func" && configure_installed_component "$component"; then
           installed_components+=("${COMPONENT_DESCRIPTIONS[$component]}")
           install_performed=true
           case "$component" in
@@ -1361,33 +1374,23 @@ run_installations() {
             *) needs_cleanup=true ;;
           esac
         else
-          log_warning "Failed to install: $component (continuing...)"
+          failed=true
+          log_error "Setup step failed: $component (continuing...)"
         fi
-        
-        # Handle post-installation configuration
-        case "$component" in
-          xrdp)
-            if [ "${VALUES[xrdp-port]}" != "$DEFAULT_XRDP_PORT" ]; then
-              change_xrdp_port "${VALUES[xrdp-port]}"
-            else
-              change_xrdp_port 33899
-            fi
-            ;;
-          proxy)
-            if [ "${VALUES[proxy-port]}" != "$DEFAULT_PROXY_PORT" ]; then
-              change_proxy_port "${VALUES[proxy-port]}"
-            fi
-            ;;
-        esac
       fi
     fi
   done
+
+  if [[ "$failed" == true ]]; then
+    log_error "VPS setup completed with failures."
+    return 1
+  fi
   
   # Clean package cache only after an upgrade or a package install
   if [ "$install_performed" = true ]; then
     if [ "$needs_cleanup" = true ]; then
       echo ""
-      cleanup
+      cleanup || { log_error "Final cleanup failed."; return 1; }
     fi
     echo ""
     echo "🎉 Installation completed successfully!"
@@ -1409,6 +1412,23 @@ run_installations() {
     echo ""
     echo "Example: ./setup.sh -coolify -python -zsh -firewall"
   fi
+}
+
+configure_installed_component() {
+  case "$1" in
+    xrdp)
+      if [[ "${VALUES[xrdp-port]}" == "$DEFAULT_XRDP_PORT" ]]; then
+        change_xrdp_port 33899
+      else
+        change_xrdp_port "${VALUES[xrdp-port]}"
+      fi
+      ;;
+    proxy)
+      if [[ "$PROXY_PORT" != "$DEFAULT_PROXY_PORT" ]]; then
+        change_proxy_port "$PROXY_PORT"
+      fi
+      ;;
+  esac
 }
 
 # --- Run Installs ---

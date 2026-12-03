@@ -79,7 +79,7 @@ def parse_postgres_url(url: str) -> PostgresUrl:
     colons, and the host starts after the last `@`. A missing database
     is `""`. `sslmode=require` anywhere in the URL sets `sslmode_require`.
     """
-    rest = url.removeprefix("postgresql://")
+    rest = url.removeprefix("postgresql://").removeprefix("postgres://")
     auth_part, sep, host_part = rest.rpartition("@")
     if not sep:
         auth_part, host_part = "", rest
@@ -162,11 +162,25 @@ class PostgresSyncPlan:
         return f"{self.target_database}_backup_YYYYMMDD_HHMMSS (renamed, dropped on success)"
 
 
+class PostgresSelfSyncError(ValueError):
+    """The source and target refer to the same configured database."""
+
+
+def _configured_endpoint(url: PostgresUrl) -> tuple[str, str]:
+    host = url.host or os.environ.get("PGHOST", "")
+    port = url.port or os.environ.get("PGPORT") or "5432"
+    return host.lower().removesuffix("."), (port.lstrip("0") or "0") if port.isdigit() else port
+
+
 def plan_postgres_sync(source: PostgresSource, target: PostgresTarget) -> PostgresSyncPlan:
-    """Supabase and `postgres` targets are restored into `postgres` via a dump file."""
+    """Plan the restore and reject a sync onto its configured source database."""
+    src = parse_postgres_url(source.url)
     tgt = parse_postgres_url(target.url)
     uses_dump_file = "supabase" in tgt.host.lower() or tgt.database == "postgres"
-    return PostgresSyncPlan("postgres" if uses_dump_file else source.database, uses_dump_file)
+    database = "postgres" if uses_dump_file else source.database
+    if source.database == database and _configured_endpoint(src) == _configured_endpoint(tgt):
+        raise PostgresSelfSyncError("Source and target are the same PostgreSQL database")
+    return PostgresSyncPlan(database, uses_dump_file)
 
 
 def clear_postgres_backups(
@@ -334,6 +348,11 @@ def perform_postgres_sync(
     The rollback handler is bound only once the target is preserved and
     runs only after an interrupted dump/restore is dead.
     """
+    try:
+        plan = plan_postgres_sync(source, target)
+    except PostgresSelfSyncError as error:
+        stderr.write(f"❌ Error: {error}\n")
+        return 1
     tools = find_postgres_tools(runtime)
     if tools is None:
         stderr.write(_TOOLS_NOT_FOUND)
@@ -342,6 +361,7 @@ def perform_postgres_sync(
         source,
         target,
         tools,
+        plan,
         verbose=verbose,
         runtime=runtime,
         stdout=stdout,
@@ -367,6 +387,7 @@ class _PostgresSync:
         source: PostgresSource,
         target: PostgresTarget,
         tools: PostgresTools,
+        plan: PostgresSyncPlan,
         *,
         verbose: bool,
         runtime: Runtime,
@@ -385,7 +406,6 @@ class _PostgresSync:
         self.tgt = parse_postgres_url(target.url)
         self.src_env = _child_env(self.src)
         self.tgt_env = _child_env(self.tgt)
-        plan = plan_postgres_sync(source, target)
         self.uses_dump_file = plan.uses_dump_file
         self.tgt_db_name = plan.target_database
         self.backup_db = ""

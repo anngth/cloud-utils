@@ -13,13 +13,14 @@ from shared.process import CommandResult
 
 from db_tools import cli
 from db_tools.cli import run_cli
-from db_tools.models import PostgresTarget
+from db_tools.models import PostgresSource, PostgresTarget
 from db_tools.postgres import (
     PostgresTools,
     _strip_transaction_timeout,
     clear_postgres_backups,
     find_postgres_tools,
     parse_postgres_url,
+    perform_postgres_sync,
     postgres_status,
     quote_identifier,
     quote_literal,
@@ -1316,6 +1317,69 @@ def test_sync_dry_run_prints_the_plan_and_changes_nothing(tmp_path) -> None:
     assert "  To: one → Database: postgres\n" in out
     assert "  Backup: a temporary dump file" in out
     assert out.endswith("Dry run: nothing was changed\n")
+
+
+@pytest.mark.parametrize("flags", [[], ["-n"]], ids=["execute", "dry-run"])
+@pytest.mark.parametrize(
+    ("source", "target", "default_port", "default_host"),
+    [
+        ("postgresql://reader:src-secret@db.example:5432/other|app",
+         "postgresql://writer:tgt-secret@db.example:5432/another", None, None),
+        ("postgres://DB.example./app", "postgresql://db.example:05432/other", None, None),
+        ("postgresql://db.example/app", "postgresql://db.example:5433", "5433", None),
+        ("postgresql://reader@/app", "postgresql://db.example:5432/other", None, "db.example"),
+        ("postgresql://db.supabase.co:5432/other|postgres",
+         "postgresql://db.supabase.co:5432/another", None, None),
+    ],
+    ids=["effective-database", "endpoint-spelling", "pgport", "pghost", "supabase"],
+)
+def test_sync_rejects_same_database(tmp_path, monkeypatch, flags, source, target, default_port, default_host) -> None:
+    for name, value in (("PGPORT", default_port), ("PGHOST", default_host)):
+        if value is None:
+            monkeypatch.delenv(name, raising=False)
+        else:
+            monkeypatch.setenv(name, value)
+
+    code, out, err, fake = _drive(
+        tmp_path, [*SYNC_ARGV, *flags], sources=(f"prod|{source}",), targets=(f"one|{target}",)
+    )
+
+    assert fake.calls == []
+    assert code == 1
+    assert "same PostgreSQL database" in err
+    assert "src-secret" not in err and "tgt-secret" not in err
+    assert "Backup:" not in out
+
+
+@pytest.mark.parametrize(
+    ("target", "database"),
+    [("src.example:5433/app", "app"), ("src.example:5432/postgres", "postgres")],
+    ids=["different-port", "different-database"],
+)
+def test_sync_accepts_distinct_databases(tmp_path, target, database) -> None:
+    code, out, err, fake = _drive(
+        tmp_path, SYNC_ARGV, targets=(f"one|postgresql://writer:secret@{target}",)
+    )
+
+    assert (code, err) == (0, "")
+    assert f"Target database: {database}\n" in out
+    assert any(call[0] == PG_DUMP for call in fake.calls)
+
+
+def test_postgres_sync_engine_rejects_same_database() -> None:
+    fake = FakePostgres(which={})
+    err = io.StringIO()
+    endpoint = "postgresql://user:secret@db.example:5432/app"
+
+    code = perform_postgres_sync(
+        PostgresSource("source", endpoint, "app"),
+        PostgresTarget("target", endpoint),
+        verbose=False, runtime=_runtime(fake), stdout=io.StringIO(), stderr=err,
+    )
+
+    assert code == 1
+    assert "same PostgreSQL database" in err.getvalue()
+    assert fake.calls == []
 
 
 def test_sync_without_target_outside_a_terminal_explains(tmp_path) -> None:
