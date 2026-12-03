@@ -10,7 +10,7 @@ if [ -n "$PROXY_URL" ]; then
     export https_proxy=$http_proxy
     export HTTP_PROXY=$http_proxy
     export HTTPS_PROXY=$http_proxy
-    echo "[PROXY] Proxy enabled: $PROXY_URL"
+    echo "[PROXY] Proxy enabled"
 else
     echo "[PROXY] No proxy configured (running without proxy)"
 fi
@@ -54,9 +54,6 @@ check_proxy_status() {
     echo "------------------------------------------"
     if [ -n "$PROXY_URL" ]; then
         echo "✓ Proxy is configured"
-        echo "  PROXY_URL: $PROXY_URL"
-        echo "  HTTP_PROXY: ${HTTP_PROXY:-not set}"
-        echo "  HTTPS_PROXY: ${HTTPS_PROXY:-not set}"
         
         # Test if proxy is reachable
         echo ""
@@ -99,6 +96,11 @@ copy_rclone() {
 # ==============================================================================
 
 start_transfer() {
+    if ! command -v rclone >/dev/null 2>&1; then
+        printf '%s\n' 'rclone executable not found on PATH.' >&2
+        return 127
+    fi
+
     echo "=========================================="
     echo " STARTING RCLONE TRANSFER"
     echo "=========================================="
@@ -110,7 +112,7 @@ start_transfer() {
     # Destination can be "remote:" or "remote:path_prefix/" for remote, or local path (starts with /) for local
     # Copy to local Mac/Linux
 
-    copy_rclone "Torrent/Oversize" "od1:" "gd4:"
+    copy_rclone "Torrent/Oversize" "od1:" "gd4:" || return $?
 
     echo "------------------------------------------"
     echo " TRANSFER COMPLETED."

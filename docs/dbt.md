@@ -28,6 +28,7 @@ dbt clean postgres   # only the PostgreSQL targets (or: mongodb)
 - **Status probes** — sources are probed on their own database, targets on `postgres` (the database the sync maintenance runs in).
 - **Mongo URIs** — a path database (`.../admin`) must match the database being synced, since `mongodump` rejects a `--db` that differs; use `?authSource=admin` instead.
 - **Where a Postgres sync lands** — in a target database named after the source row; the plan printed before the sync says which. The URL path is only the maintenance database (`postgres` when the URL ends at the port). A target whose URL names `postgres`, or any Supabase host, is restored into `postgres` after its `public` schema is wiped. There is no `--db` for Postgres.
+- **PostgreSQL self-sync** — execution and dry runs reject matching database names on the same configured host and port. The check compares configuration without resolving DNS aliases or proxies.
 - **Connection failures through a tunnel** — when a sync cannot reach `localhost:<port>` and a tunnel row uses that port, dbt says whether the tunnel is DOWN (`dbt connect <service>`), UP but refused on the server side, or the port is taken by another process.
 - **Timeouts** — Postgres clients use `PGCONNECT_TIMEOUT=10` unless the environment sets its own; `mongosh` gets `serverSelectionTimeoutMS=5000` unless the URI sets one. `status` probes with 3 seconds instead.
 - **SSH preflight** runs with `StrictHostKeyChecking=accept-new`: unknown hosts are recorded, a changed key still fails.
