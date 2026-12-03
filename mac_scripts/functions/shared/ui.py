@@ -1,3 +1,4 @@
+from difflib import get_close_matches
 from types import MappingProxyType
 from typing import Final
 
@@ -22,6 +23,11 @@ TONE_COLOR: Final = MappingProxyType(
         "muted": GRAY,
     }
 )
+
+def unknown_command(prog: str, token: str, choices: list[str] | tuple[str, ...]) -> str:
+    match = get_close_matches(token, list(choices), n=1)
+    hint = f" (did you mean '{prog} {match[0]}'?)" if match else ""
+    return f"Unknown command: {token}{hint}. Run '{prog} --help' for usage."
 
 def _fg(color: str, text: object) -> str:
     return f"{color}{text}{FG_RESET}"

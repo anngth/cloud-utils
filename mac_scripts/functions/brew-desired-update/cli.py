@@ -7,7 +7,8 @@ from config import load_desired, resolve_paths, save_desired
 from list_cmd import run_list
 from manage import run_add, run_remove
 from messages import fmt
-from parse import parse_argv
+from parse import SUBCOMMANDS, parse_argv
+from shared.ui import unknown_command
 from ui import FG_RESET, YELLOW, Ui
 from update import run_update
 
@@ -34,6 +35,13 @@ def main(
         ui = Ui()
     if resolve_brew is None:
         resolve_brew = resolve_brew_binary
+    parsed = parse_argv(argv)
+    if parsed.exclude and parsed.action is not None:
+        ui.error(fmt("exclude.invalid")); return 1
+    if parsed.action == "help":  # help must work even without brew or a config
+        ui.title(); ui.usage(); return 0
+    if parsed.action not in {None, "list", "add", "remove"}:
+        ui.error(unknown_command("bud", parsed.action, sorted(SUBCOMMANDS))); return 1
 
     brew_bin = resolve_brew(env)
     if not brew_bin:
@@ -50,10 +58,6 @@ def main(
         return 1
 
     ui.title()
-    parsed = parse_argv(argv)
-    if parsed.exclude and parsed.action is not None:
-        ui.error(fmt("exclude.invalid"))
-        return 1
 
     paths = resolve_paths(env)
 
@@ -61,9 +65,6 @@ def main(
         save_desired(paths.desired_file, document)
         ui.info(fmt("changes.saved", file=paths.desired_file))
 
-    if parsed.action == "help":
-        ui.usage()
-        return 0
     if parsed.action == "list":
         if parsed.rest:
             ui.error(fmt("list.extra_args"))
@@ -82,12 +83,7 @@ def main(
             ui.error(fmt("remove.missing_name"))
             return 1
         return run_remove(parsed.names, document, ui, save_fn)
-    if parsed.action is None:
-        return run_update(parsed.exclude, document, runner, ui)
-
-    ui.error(fmt("unknown.command", token=parsed.action))
-    ui.error(fmt("unknown.hint"))
-    return 1
+    return run_update(parsed.exclude, document, runner, ui)
 
 
 def execute(entrypoint=main) -> None:

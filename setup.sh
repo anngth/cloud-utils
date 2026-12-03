@@ -4,9 +4,9 @@
 # VPS Setup Script - Comprehensive VPS Configuration and Tool Installation
 # =============================================================================
 #
-# For detailed documentation, usage examples, and troubleshooting, see README.md
+# Docs: docs/vps-setup.md
 #
-# Quick Start: ./setup.sh
+# Quick Start: ./setup.sh (interactive) or ./setup.sh --help
 #
 # =============================================================================
 
@@ -67,30 +67,39 @@ log_warning() {
 # FLAG AND VALUE MANAGEMENT
 # =============================================================================
 
-# Define arrays for flags and their default values
-declare -A FLAGS=(
-  ["fnm"]=false
-  ["rclone"]=false
-  ["coolify"]=false
-  ["xrdp"]=false
-  ["proxy"]=false
-  ["python"]=false
-  ["zsh"]=false
-  ["zimfw"]=false
-  ["bash-it"]=false
-  ["apt-update"]=false
-  ["basic-tools"]=false
-  ["uv"]=false
-  ["eza"]=false
-  ["zoxide"]=false
-  ["fastfetch"]=false
-  ["set-password"]=false
-  ["verify-xrdp"]=false
-  ["firewall"]=false
-  ["ssh-security"]=false
-  ["fail2ban"]=false
-  ["tailscale"]=false
+# Every step, in the order it runs. Help, validation and the runner all read this list.
+readonly COMPONENT_ORDER=(
+  apt-update basic-tools set-password firewall ssh-security fail2ban
+  fnm python uv rclone coolify tailscale proxy zsh zimfw bash-it zoxide eza fastfetch
+  xrdp verify-xrdp
 )
+
+declare -A COMPONENT_DESCRIPTIONS=(
+  ["apt-update"]="System updates"
+  ["basic-tools"]="Basic tools (git, tmux, wget, curl, etc.)"
+  ["set-password"]="Password change"
+  ["firewall"]="UFW Firewall"
+  ["ssh-security"]="SSH Security (key-only)"
+  ["fail2ban"]="Fail2ban intrusion prevention"
+  ["fnm"]="Node.js (FNM - Fast Node Manager)"
+  ["python"]="Python"
+  ["uv"]="UV Python package manager"
+  ["rclone"]="Rclone cloud storage sync"
+  ["coolify"]="Coolify (self-hosted PaaS + Docker)"
+  ["tailscale"]="Tailscale mesh VPN"
+  ["proxy"]="Squid proxy server"
+  ["zsh"]="Zsh shell"
+  ["zimfw"]="Zim framework"
+  ["bash-it"]="Bash-it framework"
+  ["zoxide"]="Zoxide (smart cd)"
+  ["eza"]="Eza (ls replacement)"
+  ["fastfetch"]="Fastfetch system info"
+  ["xrdp"]="XRDP remote desktop"
+  ["verify-xrdp"]="XRDP verification"
+)
+
+declare -A FLAGS=()
+for component in "${COMPONENT_ORDER[@]}"; do FLAGS["$component"]=false; done
 
 declare -A VALUES=(
   ["proxy-port"]="$DEFAULT_PROXY_PORT"
@@ -98,36 +107,82 @@ declare -A VALUES=(
   ["xrdp-port"]="$DEFAULT_XRDP_PORT"
 )
 
-# Parse args
-for arg in "$@"; do
-  if [[ "$arg" == -* ]]; then
-    flag="${arg#-}"
-    if [[ "$flag" == *"="* ]]; then
-      # Handle key=value pairs
-      key="${flag%%=*}"
-      value="${flag#*=}"
-      VALUES["$key"]="$value"
-    elif [[ "$flag" == "proxy" && "$arg" == *":"* ]]; then
-      # Special case for proxy with port
-      VALUES["proxy-port"]="${arg#*:}"
-      FLAGS["proxy"]=true
-    else
-      # Regular flags
-      FLAGS["$flag"]=true
+show_help() {
+  cat <<'EOF'
+Usage: ./setup.sh               Interactive setup (asks before each step)
+       ./setup.sh -STEP ...     Run only the chosen steps (-STEP or --STEP)
+
+Steps (always run in this order):
+EOF
+  local component
+  for component in "${COMPONENT_ORDER[@]}"; do
+    printf '  -%-14s %s\n' "$component" "${COMPONENT_DESCRIPTIONS[$component]}"
+  done
+  cat <<'EOF'
+
+Options:
+  -proxy-port=PORT  Squid port (default 3128; -proxy:PORT also works)
+  -ssh-port=PORT    Extra SSH port opened in UFW (sshd stays on 22)
+  -xrdp-port=PORT   XRDP port (default 33899)
+  -h, --help        Show this help
+
+Environment:
+  USER_PASSWORD             Required by -set-password
+  PROXY_USER, PROXY_PASS    Required by -proxy
+
+Example: ./setup.sh -apt-update -basic-tools -firewall -ssh-security -fail2ban
+Docs:    docs/vps-setup.md
+EOF
+}
+
+# Closest known step for a mistyped one: any step that shares its first 4 letters.
+suggest_flag() {
+  local typed="$1" component
+  [[ ${#typed} -ge 3 ]] || return 0
+  for component in "${COMPONENT_ORDER[@]}" "${!VALUES[@]}"; do
+    if [[ "$component" == "${typed:0:4}"* || "$typed" == "${component:0:4}"* ]]; then
+      printf " (did you mean -%s?)" "$component"
+      return 0
     fi
+  done
+}
+
+# Parse args. Anything unknown stops the script before it touches the host:
+# a silently dropped typo (e.g. -fail2bn) would otherwise skip a security step.
+UNKNOWN_ARGS=()
+for arg in "$@"; do
+  case "$arg" in
+    -h|-help|--help) show_help; exit 0 ;;
+    -*) ;;
+    *) UNKNOWN_ARGS+=("$arg"); continue ;;
+  esac
+  flag="${arg#-}"
+  flag="${flag#-}"
+  if [[ "$flag" == *"="* ]]; then
+    key="${flag%%=*}"
+    if [[ -v "VALUES[$key]" ]]; then VALUES["$key"]="${flag#*=}"; else UNKNOWN_ARGS+=("$arg"); fi
+  elif [[ "$flag" == proxy:* ]]; then
+    VALUES["proxy-port"]="${flag#proxy:}"
+    FLAGS["proxy"]=true
+  elif [[ -v "FLAGS[$flag]" ]]; then
+    FLAGS["$flag"]=true
+  elif [[ "$flag" == docker ]]; then
+    log_warning "-docker was removed; use -coolify (its installer also installs Docker)."
+  elif [[ "$flag" == qbittorrent || "$flag" == firefox ]]; then
+    log_warning "-$flag was removed and will be ignored."
+  else
+    UNKNOWN_ARGS+=("$arg")
   fi
 done
 
-# Flags removed from this script: warn instead of ignoring them silently
-for removed_flag in docker qbittorrent firefox; do
-  if [[ "${FLAGS[$removed_flag]:-false}" == "true" ]]; then
-    if [[ "$removed_flag" == "docker" ]]; then
-      log_warning "-docker was removed; use -coolify (its installer also installs Docker)."
-    else
-      log_warning "-$removed_flag was removed and will be ignored."
-    fi
-  fi
-done
+if (( ${#UNKNOWN_ARGS[@]} > 0 )); then
+  for arg in "${UNKNOWN_ARGS[@]}"; do
+    typed="${arg#-}"; typed="${typed#-}"
+    log_error "Unknown option: $arg$(suggest_flag "${typed%%=*}")"
+  done
+  log_error "Nothing was changed. Run ./setup.sh --help to see every step."
+  exit 2
+fi
 
 # Convert flags to variables for backwards compatibility
 INSTALL_FNM=${FLAGS["fnm"]}
@@ -1320,29 +1375,6 @@ declare -A COMPONENT_REGISTRY=(
   ["verify-xrdp"]="verify_xrdp_setup"
 )
 
-declare -A COMPONENT_DESCRIPTIONS=(
-  ["apt-update"]="System updates"
-  ["basic-tools"]="Basic tools (git, tmux, wget, curl, etc.)"
-  ["set-password"]="Password change"
-  ["firewall"]="UFW Firewall"
-  ["ssh-security"]="SSH Security (key-only)"
-  ["fail2ban"]="Fail2ban intrusion prevention"
-  ["fnm"]="Node.js (FNM - Fast Node Manager)"
-  ["python"]="Python"
-  ["uv"]="UV Python package manager"
-  ["rclone"]="Rclone cloud storage sync"
-  ["coolify"]="Coolify (self-hosted PaaS + Docker)"
-  ["tailscale"]="Tailscale mesh VPN"
-  ["proxy"]="Squid proxy server"
-  ["zsh"]="Zsh shell"
-  ["zimfw"]="Zim framework"
-  ["bash-it"]="Bash-it framework"
-  ["zoxide"]="Zoxide (smart cd)"
-  ["eza"]="Eza (ls replacement)"
-  ["fastfetch"]="Fastfetch system info"
-  ["xrdp"]="XRDP remote desktop"
-  ["verify-xrdp"]="XRDP verification"
-)
 
 # =============================================================================
 # UNIFIED INSTALLATION RUNNER
@@ -1355,9 +1387,7 @@ run_installations() {
   local -a installed_components=()
   
   # Run installations in order
-  for component in apt-update basic-tools set-password firewall ssh-security fail2ban \
-                   fnm python uv rclone coolify tailscale proxy zsh zimfw bash-it zoxide eza fastfetch \
-                   xrdp verify-xrdp; do
+  for component in "${COMPONENT_ORDER[@]}"; do
     
     if [ "${FLAGS[$component]:-false}" = "true" ]; then
       local func="${COMPONENT_REGISTRY[$component]}"
@@ -1402,15 +1432,7 @@ run_installations() {
   else
     log_info "No installation performed."
     echo ""
-    echo "Available flags:"
-    echo "  -fnm -python -uv -coolify -rclone -proxy [-proxy-port=PORT]"
-    echo "  -zsh -zimfw -zoxide -eza -fastfetch"
-    echo "  -xrdp [-xrdp-port=PORT]"
-    echo "  -firewall -ssh-security -fail2ban"
-    echo "  -tailscale"
-    echo "  -basic-tools -apt-update -set-password -verify-xrdp"
-    echo ""
-    echo "Example: ./setup.sh -coolify -python -zsh -firewall"
+    show_help
   fi
 }
 

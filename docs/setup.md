@@ -28,10 +28,11 @@ source "$HOME/Documents/mac-projects/cloud-utils/mac_init/load.zsh"
 Requires [Homebrew](https://brew.sh) (`brew` on your PATH). Install it first if you do not have it yet.
 
 ```bash
-brew install eza bat zoxide fnm rbenv libpq uv
-brew tap mongodb/brew
-brew install mongosh mongodb-database-tools
+brew bundle --file=~/Documents/mac-projects/cloud-utils/Brewfile
 ```
+
+The [Brewfile](../Brewfile) lists every package (it taps `mongodb/brew` for
+`mongodb-database-tools`).
 
 - `libpq` — PostgreSQL clients (`psql`, `pg_dump`, `pg_restore`). `dbt` can also use `postgresql@18`.
 - `mongosh` / `mongodb-database-tools` — used by `dbt sync mongodb`.
@@ -57,13 +58,42 @@ For a runtime-only environment without test dependencies, use:
 uv sync --locked --no-dev
 ```
 
-The `bud`, `2fa`, `gt`, and `skm` wrappers require `.venv/bin/python`. They
+Every command in `mac_scripts/` is a symlink to `mac_scripts/functions/launch`,
+which picks the tool by the name it was called as. It requires `.venv/bin/python`. They
 report a setup error if it is missing; wrappers do not run `uv`, activate an
 environment, or create one automatically. Run `uv sync --locked` during setup
 and after lock changes. SKM itself runs in this environment; Node/npm remains
 necessary only for its external `npx skills` operations.
 
-## Verify
+## Check the setup
+
+`scripts/doctor` checks Homebrew packages, the project `.venv`, `npx`, the
+`~/.zshrc` line, that the commands resolve to cloud-utils, and the config dir.
+Every problem comes with the command that fixes it.
+
+```bash
+~/Documents/mac-projects/cloud-utils/scripts/doctor
+```
+
+`scripts/doctor --fix` also runs the safe fixes (`brew bundle`,
+`uv python install 3.14`, `uv sync --locked`). It never edits `~/.zshrc`.
+
+## Tab completion and colors
+
+`load.zsh` adds zsh completion for `bud`, `gt`, `skm`, `dbt`, `2fa`, and `ej`,
+whether it is sourced before or after `compinit`. Besides subcommands and
+options, it completes names from your config: `gt backup remove <Tab>` lists
+repo indexes, `skm add <Tab>` lists sources, `bud remove <Tab>` and
+`bud -e <Tab>` list desired packages, and `ej <Tab>` lists mounted volumes.
+You no longer need `eval "$(dbt completion zsh)"` in `~/.zshrc`.
+
+Colors are turned off when output is piped or redirected, and whenever
+`NO_COLOR` is set. Set `FORCE_COLOR=1` to keep them (for example with `less -R`).
+
+A mistyped command suggests the closest one, e.g.
+`Unknown command: lst (did you mean 'bud list'?)`.
+
+## Verify (development)
 
 Run the complete local verification gate from any working directory:
 

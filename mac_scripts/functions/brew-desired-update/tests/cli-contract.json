@@ -57,19 +57,19 @@
     "id": "help",
     "argv": ["help"],
     "exitCode": 0,
-    "stdoutContains": ["◆ Usage: bud [command]", "bud (help | -h | --help)"]
+    "stdoutContains": ["◇  Usage: bud [command]", "bud (help | -h | --help)"]
   },
   {
     "id": "help-short-flag",
     "argv": ["-h"],
     "exitCode": 0,
-    "stdoutContains": ["◆ Usage: bud [command]"]
+    "stdoutContains": ["◇  Usage: bud [command]"]
   },
   {
     "id": "help-long-flag",
     "argv": ["--help"],
     "exitCode": 0,
-    "stdoutContains": ["◆ Usage: bud [command]"]
+    "stdoutContains": ["◇  Usage: bud [command]"]
   },
   {
     "id": "help-green-banner",
@@ -82,15 +82,14 @@
     "id": "help-ignores-trailing",
     "argv": ["help", "extra"],
     "exitCode": 0,
-    "stdoutContains": ["◆ Usage: bud [command]"]
+    "stdoutContains": ["◇  Usage: bud [command]"]
   },
   {
     "id": "unknown-command-hint",
     "argv": ["frobnicate"],
     "exitCode": 1,
     "stderrContains": [
-      "Unknown command: frobnicate",
-      "Use '-h' or '--help' for usage information"
+      "Unknown command: frobnicate. Run 'bud --help' for usage."
     ],
     "stdoutNotContains": ["Usage: bud"]
   },
@@ -154,7 +153,7 @@
   },
   {
     "id": "homebrew-missing-before-banner",
-    "argv": ["help"],
+    "argv": ["list"],
     "exitCode": 1,
     "brewMissing": true,
     "stderrContains": ["Homebrew not found."],
@@ -162,10 +161,24 @@
   },
   {
     "id": "invalid-desired-before-banner",
-    "argv": ["help"],
+    "argv": ["list"],
     "exitCode": 1,
     "seed": "invalid",
     "stderrContains": ["Invalid desired.json:"],
+    "stdoutNotContains": ["BREW DESIRED UPDATE"]
+  },
+  {
+    "id": "help-without-homebrew",
+    "argv": ["help"],
+    "exitCode": 0,
+    "brewMissing": true,
+    "stdoutContains": ["◇  Usage: bud [command]"]
+  },
+  {
+    "id": "unknown-command-suggestion",
+    "argv": ["lst"],
+    "exitCode": 1,
+    "stderrContains": ["Unknown command: lst (did you mean 'bud list'?)"],
     "stdoutNotContains": ["BREW DESIRED UPDATE"]
   },
   {

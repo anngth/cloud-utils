@@ -8,43 +8,15 @@ import subprocess
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
-def _copy_bud_wrapper(tmp_path: Path) -> Path:
-    scripts_dir = tmp_path / "repo" / "mac_scripts"
-    scripts_dir.mkdir(parents=True)
-    wrapper = scripts_dir / "bud"
-    shutil.copy2(REPO_ROOT / "mac_scripts" / "bud", wrapper)
-    return wrapper
-
-
-def _copy_twofa_wrapper(tmp_path: Path) -> Path:
-    scripts_dir = tmp_path / "repo" / "mac_scripts"
-    scripts_dir.mkdir(parents=True)
-    wrapper = scripts_dir / "2fa"
-    shutil.copy2(REPO_ROOT / "mac_scripts" / "2fa", wrapper)
-    return wrapper
-
-
-def _copy_gt_wrapper(tmp_path: Path) -> Path:
-    scripts_dir = tmp_path / "repo" / "mac_scripts"
-    scripts_dir.mkdir(parents=True)
-    wrapper = scripts_dir / "gt"
-    shutil.copy2(REPO_ROOT / "mac_scripts" / "gt", wrapper)
-    return wrapper
-
-
-def _copy_dbt_wrapper(tmp_path: Path) -> Path:
-    scripts_dir = tmp_path / "repo" / "mac_scripts"
-    scripts_dir.mkdir(parents=True)
-    wrapper = scripts_dir / "dbt"
-    shutil.copy2(REPO_ROOT / "mac_scripts" / "dbt", wrapper)
-    return wrapper
-
-
-def _copy_skm_wrapper(tmp_path: Path) -> Path:
-    scripts_dir = tmp_path / "repo" / "mac_scripts"
-    scripts_dir.mkdir(parents=True)
-    wrapper = scripts_dir / "skm"
-    shutil.copy2(REPO_ROOT / "mac_scripts" / "skm", wrapper)
+def _copy_wrapper(tmp_path: Path, name: str) -> Path:
+    """Lay out a fake repo like the real one: mac_scripts/<name> -> functions/launch."""
+    functions_dir = tmp_path / "repo" / "mac_scripts" / "functions"
+    functions_dir.mkdir(parents=True, exist_ok=True)
+    launcher = functions_dir / "launch"
+    if not launcher.exists():
+        shutil.copy2(REPO_ROOT / "mac_scripts" / "functions" / "launch", launcher)
+    wrapper = functions_dir.parent / name
+    wrapper.symlink_to("functions/launch")
     return wrapper
 
 
@@ -73,7 +45,7 @@ def _recording_python(
 
 
 def test_bud_uses_project_venv_and_forwards_arguments(tmp_path: Path) -> None:
-    wrapper = _copy_bud_wrapper(tmp_path)
+    wrapper = _copy_wrapper(tmp_path, "bud")
     repo_root = wrapper.parents[1]
     _recording_python(repo_root, exit_code=37)
     invocation_path = tmp_path / "invocation.json"
@@ -87,13 +59,14 @@ def test_bud_uses_project_venv_and_forwards_arguments(tmp_path: Path) -> None:
     )
 
     invocation = json.loads(invocation_path.read_text(encoding="utf-8"))
-    assert invocation[0].endswith("functions/brew-desired-update/__main__.py")
-    assert invocation[1:] == ["list", "--sample"]
+    assert invocation[:2] == ["-m", "shared.launch"]
+    assert invocation[2].endswith("functions/brew-desired-update")
+    assert invocation[3:] == ["list", "--sample"]
     assert result.returncode == 37
 
 
 def test_bud_reports_how_to_create_missing_project_environment(tmp_path: Path) -> None:
-    wrapper = _copy_bud_wrapper(tmp_path)
+    wrapper = _copy_wrapper(tmp_path, "bud")
 
     result = subprocess.run(
         [str(wrapper)],
@@ -111,7 +84,7 @@ def test_bud_reports_how_to_create_missing_project_environment(tmp_path: Path) -
 def test_twofa_uses_project_venv_and_forwards_arguments_from_foreign_cwd(
     tmp_path: Path,
 ) -> None:
-    wrapper = _copy_twofa_wrapper(tmp_path)
+    wrapper = _copy_wrapper(tmp_path, "2fa")
     repo_root = wrapper.parents[1]
     _recording_python(
         repo_root,
@@ -133,14 +106,14 @@ def test_twofa_uses_project_venv_and_forwards_arguments_from_foreign_cwd(
 
     assert invocation_path.exists(), "2fa did not use the project Python"
     invocation = json.loads(invocation_path.read_text(encoding="utf-8"))
-    assert invocation == ["-m", "twofa.cli", "--help"]
+    assert invocation == ["-m", "shared.launch", "twofa.cli", "--help"]
     assert result.returncode == 37
 
 
 def test_twofa_reports_how_to_create_missing_project_environment(
     tmp_path: Path,
 ) -> None:
-    wrapper = _copy_twofa_wrapper(tmp_path)
+    wrapper = _copy_wrapper(tmp_path, "2fa")
 
     result = subprocess.run(
         [str(wrapper)],
@@ -161,7 +134,7 @@ def test_twofa_reports_how_to_create_missing_project_environment(
 def test_gt_uses_project_venv_and_forwards_arguments_from_foreign_cwd(
     tmp_path: Path,
 ) -> None:
-    wrapper = _copy_gt_wrapper(tmp_path)
+    wrapper = _copy_wrapper(tmp_path, "gt")
     repo_root = wrapper.parents[1]
     _recording_python(
         repo_root,
@@ -183,14 +156,14 @@ def test_gt_uses_project_venv_and_forwards_arguments_from_foreign_cwd(
 
     assert invocation_path.exists(), "gt did not use the project Python"
     invocation = json.loads(invocation_path.read_text(encoding="utf-8"))
-    assert invocation == ["-m", "git_tools.cli", "backup", "--all", "--dry-run"]
+    assert invocation == ["-m", "shared.launch", "git_tools.cli", "backup", "--all", "--dry-run"]
     assert result.returncode == 37
 
 
 def test_gt_reports_how_to_create_missing_project_environment(
     tmp_path: Path,
 ) -> None:
-    wrapper = _copy_gt_wrapper(tmp_path)
+    wrapper = _copy_wrapper(tmp_path, "gt")
 
     result = subprocess.run(
         [str(wrapper)],
@@ -211,7 +184,7 @@ def test_gt_reports_how_to_create_missing_project_environment(
 def test_dbt_uses_project_venv_and_forwards_arguments_from_foreign_cwd(
     tmp_path: Path,
 ) -> None:
-    wrapper = _copy_dbt_wrapper(tmp_path)
+    wrapper = _copy_wrapper(tmp_path, "dbt")
     repo_root = wrapper.parents[1]
     _recording_python(
         repo_root,
@@ -233,14 +206,14 @@ def test_dbt_uses_project_venv_and_forwards_arguments_from_foreign_cwd(
 
     assert invocation_path.exists(), "dbt did not use the project Python"
     invocation = json.loads(invocation_path.read_text(encoding="utf-8"))
-    assert invocation == ["-m", "db_tools.cli", "list", "--status"]
+    assert invocation == ["-m", "shared.launch", "db_tools.cli", "list", "--status"]
     assert result.returncode == 37
 
 
 def test_dbt_reports_how_to_create_missing_project_environment(
     tmp_path: Path,
 ) -> None:
-    wrapper = _copy_dbt_wrapper(tmp_path)
+    wrapper = _copy_wrapper(tmp_path, "dbt")
 
     result = subprocess.run(
         [str(wrapper)],
@@ -259,7 +232,7 @@ def test_dbt_reports_how_to_create_missing_project_environment(
 
 
 def test_skm_wrapper_uses_local_python_from_foreign_cwd(tmp_path: Path) -> None:
-    wrapper = _copy_skm_wrapper(tmp_path)
+    wrapper = _copy_wrapper(tmp_path, "skm")
     repo_root = wrapper.parents[1]
     _recording_python(
         repo_root,
@@ -280,14 +253,14 @@ def test_skm_wrapper_uses_local_python_from_foreign_cwd(tmp_path: Path) -> None:
     )
 
     invocation = json.loads(invocation_path.read_text(encoding="utf-8"))
-    assert invocation == ["-m", "skills_manager.cli", "status"]
+    assert invocation == ["-m", "shared.launch", "skills_manager.cli", "status"]
     assert result.returncode == 37
 
 
 def test_skm_wrapper_missing_environment_does_not_create_config(
     tmp_path: Path,
 ) -> None:
-    wrapper = _copy_skm_wrapper(tmp_path)
+    wrapper = _copy_wrapper(tmp_path, "skm")
     env = os.environ.copy()
     env["CLOUD_UTILS_CONFIG_DIR"] = str(tmp_path / "config")
 

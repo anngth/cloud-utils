@@ -1,0 +1,31 @@
+#autoload
+# Prints "value:description" lines for the cloud-utils completions, read from the
+# config files (same location the tools use). Usage: _cloud_utils_items KIND
+#   gt-repos     index:url        from gt/backups.json
+#   skm-sources  source:#index    from skm/sources.json
+#   bud-names    name:type        from bud/desired.json (formulas, casks, taps)
+#   bud-casks    name:cask        from bud/desired.json
+local config="${CLOUD_UTILS_CONFIG_DIR:-$HOME/Library/Mobile Documents/com~apple~CloudDocs/Backups/cloud-utils}"
+local python="${CLOUD_UTILS_ROOT:-${${(%):-%x}:A:h:h:h}}/.venv/bin/python"
+[[ -x "$python" ]] || python="$(command -v python3)" || return 1
+"$python" -I - "$1" "$config" 2>/dev/null <<'PY'
+import json, sys
+kind, config = sys.argv[1], sys.argv[2]
+def load(path):
+    with open(f"{config}/{path}", encoding="utf-8") as handle:
+        return json.load(handle)
+def esc(value):
+    return str(value).replace("\\", "\\\\").replace(":", "\\:")
+if kind == "gt-repos":
+    for index, repo in enumerate(load("gt/backups.json").get("repos", []), 1):
+        print(f"{index}:{repo if isinstance(repo, str) else repo.get('url', '')}")
+elif kind == "skm-sources":
+    for index, entry in enumerate(load("skm/sources.json").get("sources", []), 1):
+        print(f"{esc(entry.get('source', ''))}:#{index}")
+elif kind in ("bud-names", "bud-casks"):
+    desired = load("bud/desired.json")
+    groups = ("casks",) if kind == "bud-casks" else ("formulas", "casks", "taps")
+    for group in groups:
+        for name in desired.get(group, []):
+            print(f"{esc(name)}:{group[:-1]}")
+PY

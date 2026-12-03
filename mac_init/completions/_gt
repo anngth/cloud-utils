@@ -1,0 +1,30 @@
+#compdef gt
+local -a commands items
+if (( CURRENT == 2 )); then
+  commands=(
+    'push:Force push (--force-with-lease --force-if-includes)'
+    'fetch:Fetch with optional upstream sync'
+    'backup:Back up the managed repos'
+    'help:Show help'
+  )
+  _describe -t commands 'gt command' commands
+  return
+fi
+case "$words[2]" in
+  push) compadd -- -y --yes ;;
+  fetch) compadd -- --sync-upstream ;;
+  backup)
+    if [[ "$words[3]" == remove ]]; then
+      (( CURRENT == 4 )) || return 1
+      items=(${(f)"$(_cloud_utils_items gt-repos)"}); (( $#items )) || return 1
+      _describe -t repos 'repo (index)' items
+    elif [[ "$words[3]" == add ]]; then
+      _message 'SSH URL'
+    elif (( CURRENT == 3 )) && [[ "$PREFIX" != -* ]]; then
+      commands=('add:Add SSH URL(s) to the managed list' 'remove:Remove by 1-based index or URL')
+      _describe -t commands 'backup command' commands
+    else
+      compadd -- --all --dry-run -f --force
+    fi
+    ;;
+esac

@@ -18,7 +18,13 @@ Run on the Ubuntu VPS from the repo root:
 
 ## Flags
 
-`-apt-update`, `-basic-tools`, `-set-password`, `-firewall`, `-ssh-security`, `-fail2ban`, `-coolify`, `-rclone`, `-proxy`, `-proxy-port=PORT`, `-fnm`, `-python`, `-uv`, `-zsh`, `-zimfw`, `-bash-it`, `-zoxide`, `-eza`, `-fastfetch`, `-xrdp`, `-xrdp-port=PORT`, `-verify-xrdp`.
+Run `./setup.sh --help` for the full list with descriptions. Flags take one or two dashes (`-coolify` or `--coolify`).
+
+Steps: `-apt-update`, `-basic-tools`, `-set-password`, `-firewall`, `-ssh-security`, `-fail2ban`, `-fnm`, `-python`, `-uv`, `-rclone`, `-coolify`, `-tailscale`, `-proxy`, `-zsh`, `-zimfw`, `-bash-it`, `-zoxide`, `-eza`, `-fastfetch`, `-xrdp`, `-verify-xrdp`.
+
+Options: `-proxy-port=PORT` (or `-proxy:PORT`), `-ssh-port=PORT` (extra UFW hole; sshd stays on 22), `-xrdp-port=PORT`.
+
+An unknown or mistyped flag stops the script before anything changes, with a suggestion such as `Unknown option: -fail2bn (did you mean -fail2ban?)`.
 
 ## Coolify
 

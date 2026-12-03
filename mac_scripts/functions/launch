@@ -1,0 +1,20 @@
+#!/bin/zsh
+# Shared launcher: every command in mac_scripts/ is a symlink to this file and
+# is dispatched by the name it was called as.
+ROOT_DIR="${0:A:h:h:h}"
+name="${0:t}"
+case "$name" in
+  2fa) target=twofa.cli ;;
+  bud) target="$ROOT_DIR/mac_scripts/functions/brew-desired-update" ;;
+  dbt) target=db_tools.cli ;;
+  ej) target=eject_tools.cli ;;
+  gt) target=git_tools.cli ;;
+  skm) target=skills_manager.cli ;;
+  *) print -u2 -r -- "❌ Unknown cloud-utils command: $name"; exit 1 ;;
+esac
+PYTHON_BIN="$ROOT_DIR/.venv/bin/python"
+if [[ ! -x "$PYTHON_BIN" ]]; then
+  print -u2 -r -- "❌ $name requires the project environment; run 'uv sync --locked' in $ROOT_DIR (or scripts/doctor)"
+  exit 1
+fi
+exec "$PYTHON_BIN" -m shared.launch "$target" "$@"

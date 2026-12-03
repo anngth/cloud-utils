@@ -6,6 +6,8 @@ from pathlib import Path
 import sys
 from typing import NoReturn, TextIO
 
+from shared.ui import unknown_command
+
 from .backup import BackupContext, run_backup_command
 from .config import resolve_gt_paths
 from .fetch import run_fetch_command
@@ -89,8 +91,7 @@ def run_cli(
                 dependencies=dependencies,
             ),
         )
-    ui.error(f"Unknown command: {action}")
-    ui.usage()
+    ui.error(unknown_command("gt", action, ("push", "fetch", "backup", "help")))
     return 1
 
 def main() -> NoReturn:

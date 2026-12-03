@@ -1,0 +1,8 @@
+#compdef ej
+# Mounted volumes under /Volumes; the boot volume is a symlink there and is skipped.
+local -a volumes=(/Volumes/*(N/^@:t))
+if [[ "$PREFIX" == -* ]]; then
+  compadd -- -l --list -h --help
+else
+  compadd -X 'external volume' -a volumes
+fi

@@ -91,7 +91,7 @@ class CliMainTests(unittest.TestCase):
         return code, strip_ansi(out.getvalue()), strip_ansi(err.getvalue())
 
     def test_homebrew_missing_errors_before_banner(self):
-        code, out, err = self._run(["help"], resolve_brew=lambda _env: None)
+        code, out, err = self._run(["list"], resolve_brew=lambda _env: None)
         self.assertEqual(code, 1)
         self.assertIn(fmt("homebrew.missing"), err)
         self.assertNotIn("BREW DESIRED UPDATE", out)
@@ -100,7 +100,7 @@ class CliMainTests(unittest.TestCase):
     def test_invalid_desired_json_errors_before_banner(self):
         with open(self.desired, "w", encoding="utf-8") as handle:
             handle.write("{not-json")
-        code, out, err = self._run(["help"])
+        code, out, err = self._run(["list"])
         self.assertEqual(code, 1)
         self.assertIn(fmt("desired.invalid", file=self.desired), err)
         self.assertNotIn("BREW DESIRED UPDATE", out)
@@ -110,7 +110,7 @@ class CliMainTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(err, "")
         self.assertEqual(out.count("BREW DESIRED UPDATE"), 1)
-        self.assertIn("◆ Usage: bud [command]", out)
+        self.assertIn("◇  Usage: bud [command]", out)
         self.assertLess(out.index("BREW DESIRED UPDATE"), out.index("Usage: bud"))
 
     def test_help_flag_aliases(self):
@@ -118,21 +118,25 @@ class CliMainTests(unittest.TestCase):
             code, out, err = self._run(argv)
             self.assertEqual(code, 0, argv)
             self.assertEqual(err, "")
-            self.assertIn("◆ Usage: bud [command]", out)
+            self.assertIn("◇  Usage: bud [command]", out)
 
     def test_help_ignores_trailing_tokens(self):
         code, out, err = self._run(["help", "extra"])
         self.assertEqual(code, 0)
         self.assertEqual(err, "")
-        self.assertIn("◆ Usage: bud [command]", out)
+        self.assertIn("◇  Usage: bud [command]", out)
 
     def test_unknown_command_prints_hint_not_usage(self):
         code, out, err = self._run(["frobnicate"])
         self.assertEqual(code, 1)
-        self.assertIn(fmt("unknown.command", token="frobnicate"), err)
-        self.assertIn(fmt("unknown.hint"), err)
-        self.assertNotIn("Usage: bud", out)
-        self.assertIn("BREW DESIRED UPDATE", out)
+        self.assertIn("Unknown command: frobnicate. Run 'bud --help' for usage.", err)
+        self.assertEqual(out, "")
+
+    def test_help_works_without_homebrew(self):
+        code, out, err = self._run(["help"], resolve_brew=lambda _env: None)
+        self.assertEqual(code, 0)
+        self.assertEqual(err, "")
+        self.assertIn("◇  Usage: bud [command]", out)
 
     def test_exclude_with_subcommand_errors_without_usage(self):
         code, out, err = self._run(["-e", "slack", "list"])
@@ -239,7 +243,7 @@ class CliMainTests(unittest.TestCase):
             code, out, err = self._run(None)
         self.assertEqual(code, 0)
         self.assertEqual(err, "")
-        self.assertIn("◆ Usage: bud [command]", out)
+        self.assertIn("◇  Usage: bud [command]", out)
 
 
 if __name__ == "__main__":

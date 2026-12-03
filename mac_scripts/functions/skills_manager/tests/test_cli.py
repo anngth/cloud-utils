@@ -109,10 +109,11 @@ def test_inherited_route_names_are_unknown_without_side_effects(
         services=services,
     ) == 1
     assert f"Unknown command: {name}" in stderr.getvalue()
-    assert "Usage: skm [command]" in stdout.getvalue()
+    assert "Run 'skm --help' for usage." in stderr.getvalue()
+    assert stdout.getvalue() == ""
 
 
-def test_unknown_route_prints_help_without_bootstrapping() -> None:
+def test_unknown_route_points_at_help_without_bootstrapping() -> None:
     services = Services(
         initialize_config=lambda **_: pytest.fail("config touched"),
         has_command=lambda *_args, **_kwargs: pytest.fail("npx checked"),
@@ -125,8 +126,14 @@ def test_unknown_route_prints_help_without_bootstrapping() -> None:
         stderr=stderr,
         services=services,
     ) == 1
-    assert "Unknown command: wat" in stderr.getvalue()
-    assert "Usage: skm [command]" in stdout.getvalue()
+    assert "Unknown command: wat. Run 'skm --help' for usage." in stderr.getvalue()
+    assert stdout.getvalue() == ""
+
+
+def test_mistyped_route_suggests_the_closest_command() -> None:
+    stdout, stderr = io.StringIO(), io.StringIO()
+    assert run_cli(("statsu",), stdout=stdout, stderr=stderr) == 1
+    assert "(did you mean 'skm status'?)" in stderr.getvalue()
 
 
 @pytest.mark.parametrize("tty_stream", ["stdin", "stdout"])

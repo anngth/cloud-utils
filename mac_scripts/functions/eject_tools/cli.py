@@ -50,8 +50,7 @@ def run_cli(
     list_only = "-l" in args or "--list" in args
     rest = [a for a in args if a not in ("-l", "--list")]
     if len(rest) > 1 or (rest and rest[0].startswith("-")):
-        ui.error(f"Unknown arguments: {' '.join(rest)}")
-        ui.usage()
+        ui.error(f"Unknown arguments: {' '.join(rest)}. Run 'ej --help' for usage.")
         return 1
     begun = False
     try:

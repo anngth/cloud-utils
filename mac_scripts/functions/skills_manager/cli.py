@@ -13,6 +13,7 @@ from typing import NoReturn, TextIO
 import click
 from shared.selector import SelectorItem, SelectorResult, run_selector
 from shared.streams import is_tty
+from shared.ui import unknown_command
 
 from .catalog_commands import SkmUsageError, parse_source_command, run_source_command
 from .config import Catalog, ConfigPaths, initialize_config, read_config, write_catalog
@@ -130,8 +131,7 @@ def run_cli(
     if action in {"help", "-h", "--help"}:
         ui.usage(); return 0
     if action is not None and action not in {"source", "status", "add", "remove"}:
-        ui.error(f"Unknown command: {action}"); ui.usage()
-        return 1
+        ui.error(unknown_command("skm", action, ("source", "status", "add", "remove", "help"))); return 1
     if action is None and (not is_tty(stdin) or not is_tty(stdout)):
         ui.error(
             "skm requires an interactive terminal; use skm add, skm remove, "

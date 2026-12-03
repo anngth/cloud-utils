@@ -1,0 +1,89 @@
+#!/bin/zsh
+# Checks that the macOS tools are ready to use and says how to fix what is not.
+#   scripts/doctor        check only
+#   scripts/doctor --fix  also run the safe fixes (brew bundle, uv python install, uv sync)
+# It never edits ~/.zshrc; it prints the line to add instead.
+set -uo pipefail
+
+ROOT_DIR="${0:A:h:h}"
+FIX=false
+case "${1:-}" in
+  --fix) FIX=true ;;
+  "") ;;
+  -h|--help|help) sed -n '2,5p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  *) print -u2 -r -- "❌ Unknown option: $1. Run 'scripts/doctor --help' for usage."; exit 2 ;;
+esac
+
+failures=0
+ok()   { print -r -- "✅ $1"; }
+warn() { print -r -- "⚠️  $1"; [[ -n "${2:-}" ]] && print -r -- "   → $2"; }
+bad()  { print -r -- "❌ $1"; [[ -n "${2:-}" ]] && print -r -- "   → $2"; (( failures++ )); }
+run_fix() {
+  $FIX || return 1
+  print -r -- "   … running: $*"
+  "$@"
+}
+
+# Homebrew and the Brewfile packages
+if ! command -v brew >/dev/null 2>&1; then
+  bad "Homebrew is not installed" "Install it from https://brew.sh, then rerun scripts/doctor"
+elif brew bundle check --file="$ROOT_DIR/Brewfile" --no-upgrade >/dev/null 2>&1; then
+  ok "Brewfile packages are installed"
+elif run_fix brew bundle --file="$ROOT_DIR/Brewfile" --no-upgrade; then
+  ok "Brewfile packages installed"
+else
+  missing="$(brew bundle check --file="$ROOT_DIR/Brewfile" --no-upgrade --verbose 2>&1 | sed -n 's/^→ [A-Za-z]* \(.*\) needs to be installed.*/\1/p' | paste -sd ',' - | sed 's/,/, /g')"
+  bad "Missing Brewfile packages${missing:+: $missing}" "brew bundle --file=$ROOT_DIR/Brewfile (or scripts/doctor --fix)"
+fi
+
+# Project Python environment
+python_bin="$ROOT_DIR/.venv/bin/python"
+if ! command -v uv >/dev/null 2>&1; then
+  bad "uv is not installed" "brew install uv"
+elif [[ -x "$python_bin" ]] && (cd "$ROOT_DIR" && uv sync --locked --check >/dev/null 2>&1); then
+  ok "Project .venv is in sync with uv.lock ($("$python_bin" -V 2>&1))"
+elif (cd "$ROOT_DIR" && run_fix uv python install 3.14 && run_fix uv sync --locked); then
+  ok "Project .venv synced"
+else
+  bad "Project .venv is missing or out of date" "cd $ROOT_DIR && uv python install 3.14 && uv sync --locked (or scripts/doctor --fix)"
+fi
+
+# Node for skm
+if command -v npx >/dev/null 2>&1; then
+  ok "npx is available (skm)"
+else
+  warn "npx not found: skm add/remove/status need it" "fnm install --lts && fnm default lts-latest"
+fi
+
+# Shell integration
+source_line="source \"$ROOT_DIR/mac_init/load.zsh\""
+if grep -qs "mac_init/load.zsh" "${ZDOTDIR:-$HOME}/.zshrc"; then
+  ok "~/.zshrc loads mac_init/load.zsh"
+else
+  bad "~/.zshrc does not load cloud-utils" "add this line to ~/.zshrc, then run: exec zsh"$'\n'"     $source_line"
+fi
+for name in bud gt skm dbt 2fa ej; do
+  resolved="$(whence -p "$name" 2>/dev/null)"
+  if [[ -z "$resolved" ]]; then
+    warn "$name is not on PATH in this shell" "open a new terminal (or exec zsh) after loading mac_init/load.zsh"
+    break
+  elif [[ "${resolved:A}" != "$ROOT_DIR/mac_scripts/functions/launch" ]]; then
+    warn "$name resolves to $resolved, not cloud-utils" "put cloud-utils earlier on PATH or remove the other $name"
+  fi
+done
+
+# Personal config
+config_dir="${CLOUD_UTILS_CONFIG_DIR:-$HOME/Library/Mobile Documents/com~apple~CloudDocs/Backups/cloud-utils}"
+if [[ -d "$config_dir" ]]; then
+  ok "Config dir: ${config_dir/#$HOME/~}"
+else
+  warn "Config dir does not exist yet: ${config_dir/#$HOME/~}" "it is created on first use; set CLOUD_UTILS_CONFIG_DIR in ~/.zshrc to use another place"
+fi
+
+print
+if (( failures )); then
+  print -r -- "❌ $failures problem(s) found."
+  $FIX || print -r -- "   Run scripts/doctor --fix to apply the brew and uv fixes."
+  exit 1
+fi
+print -r -- "✅ cloud-utils is ready."

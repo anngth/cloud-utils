@@ -435,7 +435,7 @@ def test_verify_forwards_signal_from_every_blocking_stage(
     [
         (
             {
-                "shared": 1750,
+                "shared": 1770,
                 "twofa": 1750,
                 "git_tools": 1750,
                 "skills_manager": 1750,
@@ -447,7 +447,7 @@ def test_verify_forwards_signal_from_every_blocking_stage(
         ),
         (
             {
-                "shared": 1751,
+                "shared": 1771,
                 "twofa": 1750,
                 "git_tools": 1750,
                 "skills_manager": 1750,
@@ -470,7 +470,7 @@ def test_verify_enforces_combined_source_ceiling(
 
     assert result.returncode == returncode
     expected_total = sum(line_counts.values())
-    message = f"Production Python source is {expected_total} lines; limit is 10700"
+    message = f"Production Python source is {expected_total} lines; limit is 10720"
     assert (message in result.stderr) is (returncode == 1)
     commands = log.read_text(encoding="utf-8").splitlines()
     assert any(command.startswith("python -m coverage report") for command in commands)

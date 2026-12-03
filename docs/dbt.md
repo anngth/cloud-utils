@@ -6,7 +6,7 @@ Config paths: [setup.md — Local config](setup.md#local-config).
 
 ```bash
 dbt --help           # every subcommand has its own --help / -h
-dbt completion zsh   # eval "$(dbt completion zsh)" in ~/.zshrc: completes commands and row names
+dbt completion zsh   # print the zsh completion script (already loaded by mac_init/load.zsh)
 dbt config           # print where the secrets file is
 dbt config edit      # open it in $EDITOR
 dbt connect

@@ -110,7 +110,7 @@ class ChromeTests(unittest.TestCase):
 
 
 class ErrorTests(unittest.TestCase):
-    def test_error_writes_red_to_stderr_without_emoji(self):
+    def test_error_writes_red_to_stderr_with_the_shared_marker(self):
         out = io.StringIO()
         err = io.StringIO()
         ui = Ui(stdout=out, stderr=err)
@@ -118,62 +118,43 @@ class ErrorTests(unittest.TestCase):
         self.assertEqual(out.getvalue(), "")
         raw = err.getvalue()
         self.assertIn("\033[31m", raw)
-        self.assertIn("Homebrew not found.", strip_ansi(raw))
-        self.assertNotIn("❌", raw)
-        self.assertNotIn("\u274c", raw)
+        self.assertEqual(strip_ansi(raw), "❌ Homebrew not found.\n")
 
 
 class UsageTests(unittest.TestCase):
-    def test_usage_does_not_print_title_banner(self):
+    def _usage(self):
         buf = io.StringIO()
-        ui = Ui(stdout=buf)
-        ui.usage()
-        raw = buf.getvalue()
+        Ui(stdout=buf).usage()
+        return buf.getvalue()
+
+    def test_usage_does_not_print_title_banner(self):
+        raw = self._usage()
         plain = strip_ansi(raw)
         self.assertNotIn("BREW DESIRED UPDATE", plain)
         self.assertNotIn("\033[42m", raw)
         first = next(line for line in plain.splitlines() if line)
-        self.assertEqual(first, "◆ Usage: bud [command]")
+        self.assertEqual(first, "◇  Usage: bud [command]")
 
-    def test_usage_prints_canonical_help(self):
-        buf = io.StringIO()
-        ui = Ui(stdout=buf)
-        ui.usage()
-        plain = strip_ansi(buf.getvalue())
+    def test_usage_prints_canonical_help_in_the_shared_frame(self):
+        plain = strip_ansi(self._usage())
         expected_lines = [
-            "◆ Usage: bud [command]",
-            "bud (help | -h | --help)  Show this help",
-            "◆ Update",
-            "bud [(-e | --exclude) <cask>...]  Update brew; upgrade desired casks",
-            "◆ Lists",
-            "bud (ls | list)  Desired vs installed (formulae, taps, casks)",
-            "bud add <name...> [--cask | --formula | --tap]",
-            "bud remove <name...>",
-            "◆ Options",
-            "--cask  Force cask type (add only)",
-            "--formula  Force formula type (add only)",
-            "--tap  Force tap type (add only)",
-            "◆ Notes",
-            "Bare bud does not install missing packages; it upgrades installed desired casks.",
-            "user/repo = tap; user/repo/formula adds tap + formula.",
+            "◇  Usage: bud [command]",
+            "  bud (help | -h | --help)  Show this help",
+            "◆  Update",
+            "  bud [(-e | --exclude) <cask>...]  Update brew; upgrade desired casks",
+            "◆  Lists",
+            "  bud (ls | list)  Desired vs installed (formulae, taps, casks)",
+            "  bud add <name...> [--cask | --formula | --tap]  Add to desired.json (flag forces the type)",
+            "  bud remove <name...>  Remove from desired.json",
+            "◆  Notes",
+            "  Bare bud does not install missing packages; it upgrades installed desired casks.",
+            "  user/repo = tap; user/repo/formula adds tap + formula.",
+            "└",
         ]
-        for line in expected_lines:
-            self.assertIn(line, plain)
+        self.assertEqual(plain.splitlines(), expected_lines)
 
-    def test_usage_syntax_is_green_and_descriptions_are_gray_240(self):
-        buf = io.StringIO()
-        ui = Ui(stdout=buf)
-        ui.usage()
-        raw = buf.getvalue()
+    def test_usage_uses_the_shared_frame_colors(self):
+        raw = self._usage()
         self.assertIn("\033[32mbud (help | -h | --help)\033[39m", raw)
-        self.assertIn("\033[38;5;240mShow this help\033[39m", raw)
-
-    def test_usage_section_headers_use_active_style(self):
-        buf = io.StringIO()
-        ui = Ui(stdout=buf)
-        ui.usage()
-        raw = buf.getvalue()
-        self.assertIn("\033[32m◆ Update", raw)
-        self.assertIn("\033[32m◆ Lists", raw)
-        self.assertIn("\033[32m◆ Options", raw)
-        self.assertIn("\033[32m◆ Notes", raw)
+        self.assertIn("\033[90mShow this help\033[39m", raw)
+        self.assertIn("\033[36m◆\033[39m  Update", raw)

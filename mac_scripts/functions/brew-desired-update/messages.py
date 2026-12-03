@@ -3,8 +3,6 @@ CATALOG = {
     "config.dir": "Could not create config directory.",
     "desired.example.missing": "Example not found: {file}",
     "desired.invalid": "Invalid desired.json: {file}",
-    "unknown.command": "Unknown command: {token}",
-    "unknown.hint": "Use '-h' or '--help' for usage information",
     "exclude.invalid": "--exclude is only valid with bare bud (no subcommand)",
     "list.extra_args": "list does not accept additional arguments",
     "add.missing_name": "Package name is required for add action",

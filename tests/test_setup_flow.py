@@ -343,3 +343,31 @@ def test_interactive_firewall_allows_proxy_and_xrdp_ports_it_configures(tmp_path
         "ufw allow 33899/tcp",
         "ufw --force enable",
     ]
+
+
+def test_help_lists_every_step_without_touching_the_host(tmp_path: Path) -> None:
+    result, lines = _run(tmp_path, "--help")
+
+    assert result.returncode == 0, result.stderr
+    for step in ("-apt-update", "-fail2ban", "-bash-it", "-tailscale", "-verify-xrdp", "-ssh-port=PORT"):
+        assert step in result.stdout
+    assert lines == []
+
+
+def test_unknown_flags_stop_before_any_step_runs(tmp_path: Path) -> None:
+    result, lines = _run(tmp_path, "-apt-update", "-fail2bn", "--coolfy", "fail2ban", "-bogus=1")
+
+    assert result.returncode == 2
+    assert "Unknown option: -fail2bn (did you mean -fail2ban?)" in result.stderr
+    assert "Unknown option: --coolfy (did you mean -coolify?)" in result.stderr
+    assert "Unknown option: fail2ban" in result.stderr
+    assert "Unknown option: -bogus=1" in result.stderr
+    assert "Nothing was changed" in result.stderr
+    assert lines == []
+
+
+def test_double_dash_flags_and_proxy_colon_port_are_accepted(tmp_path: Path) -> None:
+    result, _ = _run(tmp_path, "--proxy:8080")
+
+    assert "Unknown option" not in result.stderr
+    assert "8080" in result.stdout + result.stderr

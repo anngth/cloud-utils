@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 ROOT_DIR="${SCRIPT_DIR:h}"
 PYTHON_BIN="$ROOT_DIR/.venv/bin/python"
-SOURCE_LIMIT=10700
+SOURCE_LIMIT=10720  # was 10700; +20 for shared/launch.py (color policy) and unknown-command suggestions
 SKM_COVERAGE_MIN=95
 
 cd "$ROOT_DIR"

@@ -107,8 +107,13 @@ def test_help_mentions_managed_backup_list_commands() -> None:
     assert "backup <ssh-url>" not in stdout
 
 
-def test_unknown_command_exits_one_and_renders_usage() -> None:
+def test_unknown_command_exits_one_and_points_at_help() -> None:
     code, stdout, stderr = run(["nope"], Dependencies())
     assert code == 1
-    assert "Unknown command: nope" in stderr
-    assert "Usage: gt <command>" in stdout
+    assert "Unknown command: nope. Run 'gt --help' for usage." in stderr
+    assert stdout == ""
+
+
+def test_mistyped_command_suggests_the_closest_one() -> None:
+    _, _, stderr = run(["fetc"], Dependencies())
+    assert "Unknown command: fetc (did you mean 'gt fetch'?)" in stderr

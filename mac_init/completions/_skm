@@ -1,0 +1,31 @@
+#compdef skm
+local -a commands items
+if (( CURRENT == 2 )); then
+  commands=(
+    'add:Install catalog skills for selected sources'
+    'remove:Uninstall catalog skills for selected sources'
+    'status:Compare catalog and installed skills'
+    'source:Add, edit or remove catalog sources'
+    'help:Show help'
+  )
+  _describe -t commands 'skm command' commands
+  return
+fi
+_skm_sources() {
+  items=(${(f)"$(_cloud_utils_items skm-sources)"}); (( $#items )) || return 1
+  _describe -t sources 'source' items
+}
+case "$words[2]" in
+  add|remove)
+    if [[ "$PREFIX" == -* ]]; then compadd -- -a --all -y --yes -d --dry-run; else _skm_sources; fi ;;
+  source)
+    if (( CURRENT == 3 )); then
+      commands=('add:Add a catalog source' 'edit:Update skills for a source' 'remove:Remove a catalog source')
+      _describe -t commands 'source command' commands
+    elif [[ "$PREFIX" == -* ]]; then
+      compadd -- -k --skill -a --all -n --no-skills -y --yes
+    elif [[ "$words[3]" == (edit|remove) ]] && (( CURRENT == 4 )); then
+      _skm_sources
+    fi
+    ;;
+esac

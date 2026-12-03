@@ -9,6 +9,7 @@ from types import FrameType
 from typing import NoReturn
 
 import click
+from shared.ui import unknown_command
 
 from .clipboard import ClipboardError as ClipboardError
 from .clipboard import copy_to_clipboard
@@ -287,8 +288,7 @@ def run_cli(
             return 0
 
         if action is not None:
-            resolved_ui.error(f"Unknown command: {action}")
-            resolved_ui.usage()
+            resolved_ui.error(unknown_command("2fa", action, ("help",)))
             return 1
 
         resolved_ui.begin_totp()

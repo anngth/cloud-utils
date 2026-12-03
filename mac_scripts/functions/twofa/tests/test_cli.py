@@ -84,13 +84,13 @@ def test_help_aliases_exit_zero_and_match_js_bytes(
 
 
 @pytest.mark.parametrize("arg", ["foo", "--unknown", "--"])
-def test_unknown_command_exits_one_with_error_and_full_help(
+def test_unknown_command_exits_one_with_one_line_error_and_help_hint(
     arg: str, harness: CliHarness
 ) -> None:
     assert run_cli([arg], **harness.dependencies) == 1
-    assert harness.stdout.getvalue() == HELP_GOLDEN
+    assert harness.stdout.getvalue() == ""
     assert harness.stderr.getvalue() == (
-        f"\x1b[31m❌ Unknown command: {arg}\x1b[39m\n"
+        f"\x1b[31m❌ Unknown command: {arg}. Run '2fa --help' for usage.\x1b[39m\n"
     )
 
 

@@ -1,0 +1,22 @@
+#compdef bud
+local -a commands items
+if (( CURRENT == 2 )); then
+  if [[ "$PREFIX" == -* ]]; then compadd -- -e --exclude -h --help; return; fi
+  commands=(
+    'list:Desired vs installed (formulae, taps, casks)'
+    'add:Add packages to desired.json'
+    'remove:Remove packages from desired.json'
+    'help:Show help'
+  )
+  _describe -t commands 'bud command' commands
+  return
+fi
+case "$words[2]" in
+  add) [[ "$PREFIX" == -* ]] && compadd -- --cask --formula --tap || _message 'package name' ;;
+  remove)
+    items=(${(f)"$(_cloud_utils_items bud-names)"}); (( $#items )) || return 1
+    _describe -t packages 'desired package' items ;;
+  -e|--exclude)
+    items=(${(f)"$(_cloud_utils_items bud-casks)"}); (( $#items )) || return 1
+    _describe -t casks 'cask to skip' items ;;
+esac

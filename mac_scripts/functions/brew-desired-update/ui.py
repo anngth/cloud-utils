@@ -1,10 +1,11 @@
 import sys
 
+from shared.ui import FrameUi
+
 GREEN = "\033[32m"
 RED = "\033[31m"
 YELLOW = "\033[33m"
 GRAY = "\033[38;5;247m"
-GRAY_240 = "\033[38;5;240m"
 BG_GREEN = "\033[42m"
 FG_BLACK = "\033[30m"
 FG_RESET = "\033[39m"
@@ -55,30 +56,19 @@ class Ui:
         self._out(line)
 
     def error(self, text: str) -> None:
-        self._err(_fg(RED, text))
+        self._err(_fg(RED, f"❌ {text}"))
 
     def usage(self) -> None:
-        def command(syntax: str, description: str = "") -> None:
-            desc = f"  {_fg(GRAY_240, description)}" if description else ""
-            self._out(f"{_fg(GREEN, syntax)}{desc}")
-
-        self.active("Usage: bud [command]")
-        command("bud (help | -h | --help)", "Show this help")
-        self.active("Update")
-        command(
-            "bud [(-e | --exclude) <cask>...]",
-            "Update brew; upgrade desired casks",
-        )
-        self.active("Lists")
-        command("bud (ls | list)", "Desired vs installed (formulae, taps, casks)")
-        command("bud add <name...> [--cask | --formula | --tap]")
-        command("bud remove <name...>")
-        self.active("Options")
-        command("--cask", "Force cask type (add only)")
-        command("--formula", "Force formula type (add only)")
-        command("--tap", "Force tap type (add only)")
-        self.active("Notes")
-        self.info(
-            "Bare bud does not install missing packages; it upgrades installed desired casks."
-        )
-        self.info("user/repo = tap; user/repo/formula adds tap + formula.")
+        frame = FrameUi(self._stdout, self._stderr)  # same help layout as gt, skm, 2fa and ej
+        frame.step("Usage: bud [command]")
+        frame.command("bud (help | -h | --help)", "Show this help")
+        frame.section("Update")
+        frame.command("bud [(-e | --exclude) <cask>...]", "Update brew; upgrade desired casks")
+        frame.section("Lists")
+        frame.command("bud (ls | list)", "Desired vs installed (formulae, taps, casks)")
+        frame.command("bud add <name...> [--cask | --formula | --tap]", "Add to desired.json (flag forces the type)")
+        frame.command("bud remove <name...>", "Remove from desired.json")
+        frame.section("Notes")
+        frame.note("Bare bud does not install missing packages; it upgrades installed desired casks.")
+        frame.note("user/repo = tap; user/repo/formula adds tap + formula.")
+        frame.end()
