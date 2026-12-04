@@ -64,18 +64,18 @@ def test_open_files_parses_lsof_and_filters() -> None:
     ])
     run = FakeRun({("lsof",): lsof})
     # mds ignored, mdworker ignored, self pid ignored; vim kept with cwd flag and command-name fallback
-    assert open_files([MOUNT], self_pid=3, run=run) == [Use(2, "vim", True, "")]
+    assert open_files([MOUNT], self_pid=3, run=run) == [Use(2, "vim", True, "", "vim")]
 
 
 def test_by_app_groups() -> None:
-    uses = [Use(1, "A", False, "x"), Use(2, "B", True, ""), Use(3, "A", False, "y")]
+    uses = [Use(1, "A", False, "x", "helper"), Use(2, "B", True, "", "B"), Use(3, "A", False, "y", "A")]
     assert {k: len(v) for k, v in by_app(uses).items()} == {"A": 2, "B": 1}
 
 
 def test_open_files_labels_paths_by_volume_when_disk_has_several() -> None:
     lsof = "p2\ncvim\nf4\nn/Volumes/Y/doc.txt\n"
     run = FakeRun({("lsof",): lsof})
-    assert open_files([MOUNT, Path("/Volumes/Y")], self_pid=0, run=run) == [Use(2, "vim", False, "Y/doc.txt")]
+    assert open_files([MOUNT, Path("/Volumes/Y")], self_pid=0, run=run) == [Use(2, "vim", False, "Y/doc.txt", "vim")]
     assert run.calls[0][-2:] == ("/Volumes/X", "/Volumes/Y")
 
 

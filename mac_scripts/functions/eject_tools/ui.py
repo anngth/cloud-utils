@@ -12,7 +12,7 @@ class EjectUi(FrameUi):
         self.command("ej -l", "Only list what is using the drive")
         self.command("ej (help | -h | --help)", "Show this help")
         self.section("Notes")
-        self.note("Lists apps holding files on the drive and waits for you to close them; never kills anything.")
+        self.note("Stops Watchman if it holds the drive and waits for you to close any remaining blockers.")
         self.note("Wrap-up: sync, then diskutil eject. Unplug only after diskutil says the disk is ejected.")
         self.end()
 

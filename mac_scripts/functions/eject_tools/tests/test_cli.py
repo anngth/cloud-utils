@@ -1,6 +1,7 @@
 import io
 from pathlib import Path
 import plistlib
+from subprocess import TimeoutExpired
 
 from shared.process import CommandResult
 
@@ -16,6 +17,7 @@ class Env:
         self.lsof, self.answers, self.calls, self.execs, self.chdirs = list(lsof), list(answers or []), [], [], []
         self.out, self.err = io.StringIO(), io.StringIO()
         self.ui = EjectUi(self.out, self.err)
+        self.shutdowns = []
 
     def run(self, argv, **_kw) -> CommandResult:
         self.calls.append(argv[0])
@@ -25,6 +27,8 @@ class Env:
             return CommandResult(0, self.lsof.pop(0) if self.lsof else "")
         if argv[0] == "ps":
             return CommandResult(0, " 1 /Applications/Code.app/Contents/MacOS/Code")
+        if argv[0] == "watchman":
+            self.shutdowns.append(argv)
         return CommandResult(0, "")
 
     def input(self, _prompt: str) -> str:
@@ -39,6 +43,7 @@ class Env:
 
 
 BUSY = "p7\ncCode\nf9\nn/Volumes/X/proj/a.txt\n"
+WATCHMAN = "p8\ncwatchman\nf9\nn/Volumes/X/proj\n"
 
 
 def test_help_and_bad_args() -> None:
@@ -62,6 +67,48 @@ def test_busy_then_cleared_waits_for_enter(tmp_path: Path) -> None:
     assert env.go([str(tmp_path / "X")]) == 0
     assert "Code (pid 7)" in env.out.getvalue() and "proj/a.txt" in env.out.getvalue()
     assert len(env.execs) == 1
+    assert not env.shutdowns
+
+
+def test_watchman_is_stopped_without_waiting_for_input(tmp_path: Path) -> None:
+    env = Env([WATCHMAN, ""])
+    assert env.go([str(tmp_path)]) == 0
+    assert env.shutdowns == [["watchman", "--no-spawn", "shutdown-server"]]
+    scan = env.calls.index("lsof")
+    assert env.calls[scan:].count("lsof") == 2
+    assert env.calls.index("watchman") < env.calls.index("lsof", scan + 1) < env.calls.index("sync")
+    assert env.execs
+
+
+def test_list_only_reports_watchman_without_stopping_it(tmp_path: Path) -> None:
+    env = Env([WATCHMAN])
+    assert env.go(["-l", str(tmp_path)]) == 1
+    assert "pid 8" in env.out.getvalue()
+    assert not env.shutdowns and not env.execs
+
+
+def test_watchman_shutdown_keeps_waiting_for_other_blockers(tmp_path: Path) -> None:
+    env = Env([WATCHMAN + BUSY, BUSY], answers=["q"])
+    assert env.go([str(tmp_path)]) == 1
+    assert "Code (pid 7)" in env.out.getvalue()
+    assert env.shutdowns and not env.execs
+
+
+def test_watchman_shutdown_timeout_falls_back_to_reporting_the_blocker(tmp_path: Path) -> None:
+    env = Env([WATCHMAN, WATCHMAN, WATCHMAN], answers=["", "q"])
+    run = env.run
+
+    def time_out(argv, **kwargs):
+        result = run(argv, **kwargs)
+        if argv[0] == "watchman":
+            assert kwargs["timeout"] > 0
+            raise TimeoutExpired(argv, kwargs["timeout"])
+        return result
+
+    env.run = time_out
+    assert env.go([str(tmp_path)]) == 1
+    assert "pid 8" in env.out.getvalue()
+    assert len(env.shutdowns) == 1 and not env.execs
 
 
 def test_busy_cancel_and_eof_and_list_only(tmp_path: Path) -> None:

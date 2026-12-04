@@ -19,6 +19,7 @@ def run_process(
     input_text: str | None = None,
     input_file: str | Path | None = None,
     capture: bool | Literal["stderr"] = True,
+    timeout: float | None = None,
 ) -> CommandResult:
     if input_text is not None and input_file is not None:
         raise ValueError("input_text and input_file are mutually exclusive")
@@ -43,6 +44,7 @@ def run_process(
             text=True,
             check=False,
             shell=False,
+            timeout=timeout,
             **stdin_args,
         )
     finally:

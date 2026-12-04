@@ -14,7 +14,7 @@ IGNORED = frozenset({"mds", "mds_stores", "mdsync", "fseventsd", "lsof"})
 
 @dataclass(frozen=True, slots=True)
 class Use:
-    pid: int; app: str; cwd: bool; path: str
+    pid: int; app: str; cwd: bool; path: str; command: str
 
 def is_external(mount: Path, run: Runner = run_process) -> bool:
     result = run(["diskutil", "info", "-plist", str(mount)])
@@ -74,7 +74,7 @@ def open_files(mounts: Sequence[Path], *, self_pid: int, run: Runner = run_proce
         elif tag == "f": fd = value
         elif tag == "n" and pid != self_pid and command not in IGNORED and not command.startswith("mdworker"):
             if pid not in apps: apps[pid] = owning_app(pid, run) or command
-            uses.append(Use(pid, apps[pid], fd == "cwd", _relative(value, mounts)))
+            uses.append(Use(pid, apps[pid], fd == "cwd", _relative(value, mounts), command))
     return uses
 
 def by_app(uses: list[Use]) -> dict[str, list[Use]]:

@@ -1,6 +1,7 @@
 from collections.abc import Callable, Sequence
 import os
 from pathlib import Path
+from subprocess import TimeoutExpired
 import sys
 from typing import NoReturn
 
@@ -53,6 +54,7 @@ def run_cli(
         ui.error(f"Unknown arguments: {' '.join(rest)}. Run 'ej --help' for usage.")
         return 1
     begun = False
+    watchman_attempted = False
     try:
         mount = _resolve(rest[0] if rest else None, ui, run, input_fn)
         if mount is None: return 1
@@ -63,6 +65,14 @@ def run_cli(
         if "Running = 1" in run(["tmutil", "status"]).stdout:
             ui.item("Time Machine is running; wait if it backs up to this drive", tone="warning")
         while uses := open_files(volumes, self_pid=self_pid or os.getpid(), run=run):
+            if not list_only and not watchman_attempted and any(use.command == "watchman" for use in uses):
+                watchman_attempted = True
+                ui.step("Stopping Watchman...")
+                try:
+                    run(["watchman", "--no-spawn", "shutdown-server"], timeout=3)
+                except (OSError, TimeoutExpired):
+                    ui.item("Could not complete Watchman shutdown", tone="warning")
+                continue
             ui.busy(by_app(uses))
             if list_only: return 1
             if input_fn(ui.retry_prompt()).strip().lower().startswith("q"):
