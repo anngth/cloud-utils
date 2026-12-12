@@ -1,6 +1,6 @@
 # cloud-utils
 
-Scripts and configs for VPS setup (`setup.sh`) and MTProto proxy (`mtproto/`).
+Scripts and configs for VPS setup (`setup.sh`), MTProto proxy (`mtproto/`), and Rclone systemd mounts (`rclone/`).
 
 ## VPS setup
 
@@ -48,3 +48,10 @@ cd mtproto
 bash save_random_hex.sh
 docker compose --profile mtg up -d   # or --profile telegram
 ```
+
+## Rclone mount service
+
+Systemd unit template and setup/operations runbook for persistent rclone mounts (`gd1`):
+
+- Runbook: [rclone/README.md](rclone/README.md)
+- Unit template: [rclone/rclone-mount.service.example](rclone/rclone-mount.service.example)

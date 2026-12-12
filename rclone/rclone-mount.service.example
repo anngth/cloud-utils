@@ -1,0 +1,32 @@
+[Unit]
+Description=Rclone Mount gd1
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+User=ubuntu
+Group=ubuntu
+# Allow extra time for VFS cache startup/scan on boot (default is 90s).
+TimeoutStartSec=180
+# true = read-only, false = read-write. Each mode uses its own cache.
+Environment=MOUNT_READ_ONLY=false
+ExecStart=/usr/bin/rclone mount gd1: /home/ubuntu/qbittorrent/downloads/gd1 \
+  --allow-other \
+  --umask 002 \
+  --read-only=${MOUNT_READ_ONLY} \
+  --vfs-cache-mode full \
+  --vfs-cache-max-size 120G \
+  --vfs-cache-max-age 12h \
+  --vfs-cache-min-free-space 20G \
+  --cache-dir /home/ubuntu/.cache/rclone/gd1-mode-${MOUNT_READ_ONLY} \
+  --tpslimit 2 \
+  --tpslimit-burst 1
+SuccessExitStatus=143
+Restart=on-failure
+RestartSec=10s
+KillMode=mixed
+TimeoutStopSec=20s
+
+[Install]
+WantedBy=default.target
