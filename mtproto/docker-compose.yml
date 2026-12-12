@@ -1,0 +1,25 @@
+services:
+  # MTG (MTProto Gateway) - Alternative 1
+  mtproto-mtg:
+    image: nineseconds/mtg:2
+    container_name: mtproto-mtg
+    profiles: ["mtg"]
+    ports:
+      - "8443:3128"
+    command: run --bind 0.0.0.0:3128 ${MTPROTO_MTG_SECRET:?Run save_random_hex.sh to generate .env first}
+    restart: always
+    env_file:
+      - .env
+
+  # Telegram Official Proxy - Alternative 2 (upstream only publishes :latest)
+  mtproto-telegram:
+    image: telegrammessenger/proxy:latest
+    container_name: mtproto-telegram
+    profiles: ["telegram"]
+    ports:
+      - "8444:443"
+    environment:
+      - SECRET=${MTPROTO_TELEGRAM_SECRET:?Run save_random_hex.sh to generate .env first}
+    restart: always
+    env_file:
+      - .env

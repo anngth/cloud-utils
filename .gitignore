@@ -1,0 +1,55 @@
+# Environment files containing secrets
+.env
+.env.*
+
+# SSL certificates and private keys
+*.pem
+*.key
+*.crt
+
+# Docker and container data
+.docker/
+
+# Logs
+logs/
+*.log
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Backup files
+*.backup
+*.bak
+*.tmp
+
+# Database data directories (if mounted locally)
+data/
+pgdata/
+mongodata/
+redisdata/
+
+# Temporary files
+temp/
+tmp/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Project-local agent plugins & skills
+.agents/
